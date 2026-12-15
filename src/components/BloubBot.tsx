@@ -10,7 +10,7 @@ import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '../core/expressions.js'
 import type { BotExpression, ExpressionId } from '../core/expressions.js'
 import { inkColor, DEFAULT_SHAPE, SHAPE_BY_ID, mixHex } from '../core/shapes.js'
 import type { ShapeId } from '../core/shapes.js'
-import { blockAt, defaultCycle, offsetOf } from '../core/cycles.js'
+import { blockAt, defaultCycle, offsetOf, TIME_EPSILON } from '../core/cycles.js'
 import type { Block } from '../core/cycles.js'
 import { HALF_VIEWBOX, BODY_RADIUS } from '../core/geometry.js'
 import { STATE_BY_ID } from '../core/states.js'
@@ -128,25 +128,48 @@ function settings(props: BloubBotProps) {
 // are applied after commit so an interrupted render never mutates playback.
 function createPlayer(initial: BloubBotProps) {
   let props = settings(initial)
-  const phased = props.initialPhase !== undefined && props.frozenAt === undefined
-  const phase = phased ? props.initialPhase! : 0
+  const phase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
   const start = blockAt(props.cycle, phase)
-  let index = props.block ?? start.index
-  let elapsed = props.elapsed ?? start.elapsed
-
-  const firstState =
-    props.state ??
-    (phased || props.playing || props.block !== undefined ? props.cycle[index]?.state : undefined) ??
-    'idle'
-
+  let index = props.block !== undefined && props.cycle[props.block] ? props.block : start.index
+  let elapsed = props.elapsed ?? (props.block === undefined ? start.elapsed : 0)
+  const firstState = props.state ?? props.cycle[index]?.state ?? 'idle'
   const engine = new BotEngine(BODY_RADIUS, firstState, props.radii, props.face)
+  engine.reset(firstState, phase - elapsed)
 
-  if (phased) {
-    engine.reset(firstState, phase - start.elapsed)
+  if (props.frozenAt === undefined && props.gaze && !props.follow) {
+    engine.setLook(props.gaze(0), phase, 0)
+  }
+
+  // Still frames use a separate engine. They never change the running transition or clock.
+  function snapshot(state: StateId, seconds: number, block?: number) {
+    const sample = new BotEngine(BODY_RADIUS, state, props.radii, props.face)
+
+    if (block !== undefined) {
+      let at = 0
+
+      // Reconstruct the same entry transitions even when short blocks interrupt one another.
+      for (let i = 0; i <= block; i++) {
+        const current = props.cycle[i]!
+
+        if (i === 0 || current.state === sample.state) {
+          sample.reset(current.state, at)
+        } else {
+          sample.setState(current.state, at)
+        }
+
+        at += current.duration
+      }
+    }
+
+    if (props.gaze) {
+      sample.setLook(props.gaze(seconds), seconds, 0)
+    }
+
+    return sample.sample(seconds)
   }
 
   let frameAt = props.frozenAt ?? phase
-  let currentFrame = engine.sample(frameAt)
+  let currentFrame = props.frozenAt === undefined ? engine.sample(phase) : snapshot(firstState, frameAt)
   const subscribers = new Set<() => void>()
 
   function subscribe(notify: () => void) {
@@ -159,12 +182,12 @@ function createPlayer(initial: BloubBotProps) {
 
   let unitsPerPixel = 0
 
-  function draw(seconds: number, live = false) {
+  function draw(seconds: number, still?: BotFrame) {
     frameAt = seconds
 
-    const next = engine.sample(seconds)
+    const next = still ?? engine.sample(seconds)
 
-    if (live) {
+    if (!still) {
       next.eyes = stabilizeEyes(currentFrame.eyes, next.eyes, unitsPerPixel * PIXEL_TOLERANCE)
     }
 
@@ -180,8 +203,8 @@ function createPlayer(initial: BloubBotProps) {
   let last = 0
   let clock = phase
   let blockStart = clock - elapsed
-  let nextAt = Infinity
   let lastRenderedBlock = -1
+  let manualState: StateId | undefined
   let onscreen = true
   let stirring = true
   let heldUntil = -Infinity
@@ -190,7 +213,7 @@ function createPlayer(initial: BloubBotProps) {
     const live =
       svg &&
       props.frozenAt === undefined &&
-      (!props.paused || props.follow || stirring) &&
+      (!props.paused || tracking() || stirring) &&
       (props.autoPause === false || (onscreen && document.visibilityState !== 'hidden'))
 
     if (live && !unsubscribe && typeof requestAnimationFrame !== 'undefined') {
@@ -212,65 +235,64 @@ function createPlayer(initial: BloubBotProps) {
     sync()
   }
 
-  function apply(i: number, from = 0, posePhase = 0) {
+  function apply(i: number, from = 0, notify = false) {
     const block = props.cycle[i]
 
-    if (!block) {
-      nextAt = Infinity
-
+    if (!block || !Number.isFinite(from)) {
       return
     }
 
+    const moved = index !== i
     index = i
-    elapsed = from
-    blockStart = clock - from
-    props.onElapsedChange?.(from)
+    elapsed = Math.max(0, from)
+    blockStart = clock - elapsed
+    manualState = undefined
+    lastRenderedBlock = -1
+
+    if (engine.state === block.state) {
+      engine.reset(block.state, blockStart)
+    } else {
+      engine.setState(block.state, blockStart)
+    }
+
+    if (notify && moved) {
+      props.onBlockChange?.(i)
+    }
+
+    props.onElapsedChange?.(elapsed)
     props.onStateChange?.(block.state)
-    engine.setState(block.state, clock, posePhase)
-    nextAt = props.playing ? blockStart + block.duration : Infinity
     hold(0)
   }
 
   function seek(i: number, offset = 0) {
-    if (index !== i) {
-      props.onBlockChange?.(i)
-    }
-
-    apply(i, offset)
+    apply(i, offset, true)
   }
 
-  // Reset when the block index moves backward so the previous pose cannot bleed into the new frame.
   function renderAt(seconds: number) {
     const blocks = props.cycle
 
-    if (!blocks.length) {
+    if (!blocks.length || !Number.isFinite(seconds)) {
       return
     }
 
-    const { index } = blockAt(blocks, seconds)
+    const position = blockAt(blocks, seconds)
+    const state = blocks[position.index]!.state
+    const time = offsetOf(blocks, position.index) + position.elapsed
+    const frame = snapshot(state, time, position.index)
 
-    if (index !== lastRenderedBlock) {
-      const current = blocks[index]!
-      props.onStateChange?.(current.state)
-
-      if (index < lastRenderedBlock) {
-        engine.reset(current.state, offsetOf(blocks, index))
-      } else {
-        engine.setState(current.state, offsetOf(blocks, index))
-      }
-
-      lastRenderedBlock = index
+    if (position.index !== lastRenderedBlock) {
+      lastRenderedBlock = position.index
+      manualState = state
+      props.onStateChange?.(state)
     }
 
-    draw(seconds)
+    draw(seconds, frame)
   }
 
   let pointer: { x: number; y: number } | null = null
   let aiming = false
   let turnSince = 0
-  let gazeSince = 0
-  let scripted = false
-  const SCRIPT_MORPH = 1 / 60
+  let gazeSince = phase
 
   function onPointerMove(event: PointerEvent) {
     if (event.pointerType === 'touch') {
@@ -294,13 +316,11 @@ function createPlayer(initial: BloubBotProps) {
     aiming = false
   }
 
+  function tracking() {
+    return props.follow && STATE_BY_ID.get(engine.state)?.baseFace
+  }
+
   function aim() {
-    if (!STATE_BY_ID.get(engine.state)?.baseFace) {
-      release()
-
-      return
-    }
-
     const box = svg?.getBoundingClientRect()
 
     if (!box || box.width === 0 || box.height === 0) {
@@ -327,10 +347,6 @@ function createPlayer(initial: BloubBotProps) {
     aiming = true
   }
 
-  function scriptedGaze(run: GazeScript) {
-    engine.setLook(run(clock - gazeSince), clock, SCRIPT_MORPH)
-  }
-
   function detach() {
     window.removeEventListener('pointermove', onPointerMove)
     document.removeEventListener('pointerleave', onPointerLeave)
@@ -344,24 +360,32 @@ function createPlayer(initial: BloubBotProps) {
     last = ms
     clock += dt
 
-    if (props.playing) {
-      if (clock >= nextAt && props.cycle.length) {
-        seek((index + 1) % props.cycle.length)
+    const current = props.cycle[index]
+
+    if (props.playing && current && current.duration > 0) {
+      elapsed = clock - blockStart
+
+      if (elapsed + TIME_EPSILON >= current.duration) {
+        const position = blockAt(props.cycle, offsetOf(props.cycle, index) + elapsed)
+        seek(position.index, position.elapsed)
       } else {
-        elapsed = clock - blockStart
         props.onElapsedChange?.(elapsed)
       }
     }
 
-    if (props.follow) {
+    if (tracking()) {
       aim()
-    } else if (props.gaze) {
-      scriptedGaze(props.gaze)
+    } else {
+      release()
+
+      if (props.gaze) {
+        engine.setLook(props.gaze(clock - gazeSince), clock, 0)
+      }
     }
 
-    draw(clock, true)
+    draw(clock)
 
-    if (props.paused && !props.follow && clock >= heldUntil && engine.quiet(clock)) {
+    if (props.paused && !tracking() && clock >= heldUntil && engine.quiet(clock)) {
       stirring = false
       sync()
     }
@@ -380,13 +404,10 @@ function createPlayer(initial: BloubBotProps) {
   function updateGaze() {
     if (props.gaze) {
       gazeSince = clock
-      scripted = true
-      engine.setLook(props.gaze(0), clock - SCRIPT_MORPH, SCRIPT_MORPH)
-      hold(SCRIPT_MORPH)
-    } else if (scripted) {
+      hold(0)
+    } else {
       engine.setLook(null, clock)
       hold(BotEngine.LOOK_MORPH)
-      scripted = false
     }
   }
 
@@ -411,34 +432,31 @@ function createPlayer(initial: BloubBotProps) {
     const blocks = props.cycle
     const changedCycle = !equalContent(blocks, previous.cycle)
 
-    if (moved) {
-      apply(props.block!)
-    }
+    const current = blocks[index]
+    const selected = props.state ?? current?.state ?? 'idle'
+    const changedState =
+      props.state !== previous.state && (manualState === undefined || props.state !== manualState)
 
-    if (props.state !== previous.state && props.state && engine.state !== props.state && !moved) {
-      engine.setState(props.state, clock)
-      hold(0)
-    }
-
-    if (props.playing !== previous.playing) {
-      if (!props.playing) {
-        nextAt = Infinity
-      } else if (!moved) {
-        apply(index, props.elapsed ?? elapsed)
-      }
+    if (props.state !== previous.state || changedCycle) {
+      manualState = undefined
     }
 
     if (changedCycle) {
-      if (!blocks.length) {
-        nextAt = Infinity
-      } else if (index >= blocks.length) {
-        seek(blocks.length - 1)
-      } else if (blocks[index]!.state !== engine.state) {
-        const offset = phase % blocks[index]!.duration
-        apply(index, offset, offset)
-      } else {
-        nextAt = props.playing ? blockStart + blocks[index]!.duration : Infinity
-      }
+      lastRenderedBlock = -1
+    }
+
+    if (moved) {
+      apply(props.block!)
+    } else if (changedCycle && blocks.length && index >= blocks.length) {
+      seek(blocks.length - 1)
+    } else if (props.playing && !previous.playing) {
+      apply(index, props.elapsed ?? elapsed)
+    } else if (changedCycle && current && current.state !== engine.state) {
+      const duration = current.duration
+      apply(index, duration > 0 ? phase % duration : 0)
+    } else if (changedState && engine.state !== selected) {
+      engine.setState(selected, clock)
+      hold(0)
     }
 
     if (props.radii !== previous.radii) {
@@ -460,13 +478,15 @@ function createPlayer(initial: BloubBotProps) {
     if (
       props.frozenAt !== undefined &&
       (props.frozenAt !== previous.frozenAt ||
-        props.state !== previous.state ||
+        changedState ||
+        props.gaze !== previous.gaze ||
         changedFace ||
         props.radii !== previous.radii ||
         moved ||
         changedCycle)
     ) {
-      draw(props.frozenAt)
+      lastRenderedBlock = -1
+      draw(props.frozenAt, snapshot(engine.state, props.frozenAt))
     }
 
     sync()
@@ -475,10 +495,10 @@ function createPlayer(initial: BloubBotProps) {
   function mount(element: SVGSVGElement) {
     svg = element
     follow()
-    updateGaze()
 
     if (props.frozenAt === undefined && (props.cycle !== defaultBlocks || props.playing || !props.state)) {
-      apply(index, elapsed)
+      props.onElapsedChange?.(elapsed)
+      props.onStateChange?.(engine.state)
     }
 
     sync()

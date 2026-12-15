@@ -34,6 +34,9 @@ const MAX_CYCLES = 50
 /** Duration increment in seconds used when rounding block lengths. */
 const STEP = 0.1
 
+// Keep decimal block boundaries stable after wrapping or accumulating frame deltas.
+const TIME_EPSILON = 1e-9
+
 const DEFAULT_CYCLE_ID = 'default'
 
 /** Return the minimum block length in seconds, accounting for the selected state. */
@@ -106,14 +109,16 @@ function blockAt(blocks: Block[], t: number): { index: number; elapsed: number }
   for (let i = 0; i < blocks.length; i++) {
     const end = acc + blocks[i]!.duration
 
-    if (wrapped < end) {
-      return { index: i, elapsed: wrapped - acc }
+    if (wrapped < end - TIME_EPSILON) {
+      const elapsed = wrapped - acc
+
+      return { index: i, elapsed: elapsed < TIME_EPSILON ? 0 : elapsed }
     }
 
     acc = end
   }
 
-  return { index: blocks.length - 1, elapsed: 0 }
+  return { index: 0, elapsed: 0 }
 }
 
 /** Append a default block to a new array. At `MAX_BLOCKS`, return the original array. */
@@ -271,6 +276,7 @@ function parseCycles(raw: string | null): Cycle[] {
 }
 
 export {
+  TIME_EPSILON,
   MIN_BLOCK,
   MAX_BLOCK,
   MAX_BLOCKS,

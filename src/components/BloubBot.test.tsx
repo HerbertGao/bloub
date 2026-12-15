@@ -5,11 +5,14 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { BloubBot } from './BloubBot'
-import type { BloubBotRef } from './BloubBot'
-import { blockAt, defaultCycle } from '../core/cycles'
+import type { BloubBotRef, BloubBotProps } from './BloubBot'
+import { blockAt, defaultCycle, makeBlock } from '../core/cycles'
+import type { BotFrame } from '../core/engine'
+import { spinLook } from '../core/gaze'
 import { BotEngine } from '../core/engine'
 import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '../core/expressions'
 import type { ExpressionId } from '../core/expressions'
+import type { StateId } from '../core/states'
 import { BODY_RADIUS } from '../core/geometry'
 import { DEFAULT_SHAPE, SHAPE_BY_ID } from '../core/shapes'
 
@@ -484,4 +487,200 @@ describe('BloubBot React', () => {
     expect(clock.running).toBe(false)
     expect(bot.current).toBeNull()
   })
+})
+
+describe('playback and fixed frames', () => {
+  function player(initial: BloubBotProps) {
+    const timer = manualClock()
+    const ref = createRef<BloubBotRef>()
+    const root = createRoot(document.createElement('div'))
+    let snapshot: BotFrame
+    let now = 1000
+
+    function update(props: BloubBotProps) {
+      flushSync(() =>
+        root.render(
+          <BloubBot
+            {...props}
+            ref={ref}
+            layer={({ frame }) => {
+              snapshot = frame()
+              return null
+            }}
+          />,
+        ),
+      )
+    }
+
+    update(initial)
+
+    return {
+      update,
+      timer,
+      advance(count: number, step = 20) {
+        for (let i = 0; i < count; i++) {
+          timer.advance((now += step))
+        }
+      },
+
+      frame() {
+        return snapshot
+      },
+
+      renderAt(seconds: number) {
+        flushSync(() => ref.current!.renderAt(seconds))
+        return snapshot
+      },
+
+      seek(index: number, offset?: number) {
+        flushSync(() => ref.current!.seek(index, offset))
+      },
+
+      dispose() {
+        root.unmount()
+        vi.unstubAllGlobals()
+      },
+    }
+  }
+
+  it('samples a cycle independently of seek history and the live clock', () => {
+    const p = player({ playing: true })
+    try {
+      const direct = p.renderAt(5.02)
+      expect(direct.dots).toHaveLength(2)
+      p.renderAt(3)
+      expect(p.renderAt(5.02)).toEqual(direct)
+      p.renderAt(7)
+      expect(p.renderAt(5.02)).toEqual(direct)
+      p.advance(150)
+      expect(p.frame().eyes).toHaveLength(0)
+      p.renderAt(1)
+      p.advance(1)
+      expect(p.frame().dots).toHaveLength(2)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('uses current props at zero and samples scripts on the first frozen frame', () => {
+    const p = player({ frozenAt: 0.75, gaze: spinLook })
+    try {
+      expect(p.frame().eyes).toHaveLength(0)
+      p.update({ frozenAt: 0.75 })
+      expect(p.frame().eyes).toHaveLength(2)
+      p.update({ frozenAt: 0, state: 'thinking' })
+      expect(p.frame()).toEqual(new BotEngine(100, 'thinking').sample(0))
+      p.update({ frozenAt: 0, shape: 'triangle', expression: 'happy' })
+      expect(p.frame()).toEqual(
+        new BotEngine(
+          100,
+          'idle',
+          SHAPE_BY_ID.get('triangle')!.radii,
+          EXPRESSION_BY_ID.get('happy')!,
+        ).sample(0),
+      )
+      p.update({})
+      p.advance(150)
+      p.update({ frozenAt: 1.1, state: 'thinking' })
+      expect(p.frame()).toEqual(new BotEngine(100, 'thinking').sample(1.1))
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('starts the cycle when unfreezing and ignores invalid seeks', () => {
+    const moved = vi.fn()
+    const props = { playing: true, onBlockChange: moved }
+    const p = player({ ...props, frozenAt: 0 })
+    try {
+      p.update(props)
+      p.seek(-1)
+      p.seek(100)
+      p.advance(151)
+      expect(moved.mock.calls).toEqual([[1]])
+      expect(p.frame().dots).toHaveLength(2)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('uses the initial and requested elapsed seconds for pose geometry', () => {
+    const p = player({ cycle: [makeBlock('burst')], playing: true, elapsed: 1.9 })
+    try {
+      p.advance(26)
+      expect(p.frame().bodyPath).toMatch(/^M(?:99|100)\./)
+      p.seek(0, 0.3)
+      p.advance(10)
+      expect(p.frame().dots).toHaveLength(3)
+      expect(p.frame().bodyPath).toMatch(/^M1[67]\./)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('restarts a repeated state and carries fractional time through block boundaries', () => {
+    const moved = vi.fn()
+    const p = player({ cycle: [makeBlock('swirl')], playing: true })
+    try {
+      p.advance(25)
+      expect(p.frame().arcs).toHaveLength(3)
+      p.advance(65)
+      expect(p.frame().arcs).toHaveLength(3)
+      p.update({
+        cycle: [
+          { state: 'idle', duration: 1 },
+          { state: 'wink', duration: 1 },
+        ],
+        playing: true,
+        onBlockChange: moved,
+      })
+      p.advance(1200, 50)
+      expect(moved).toHaveBeenCalledTimes(60)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('handles a tick spanning several blocks', () => {
+    const moved = vi.fn()
+    const cycle = (['idle', 'wink', 'wide', 'notify'] as const).map((state) => ({ state, duration: 0.02 }))
+    const p = player({ cycle, playing: true, onBlockChange: moved })
+    try {
+      p.advance(2, 62)
+      expect(moved).toHaveBeenLastCalledWith(3)
+    } finally {
+      p.dispose()
+    }
+  })
+})
+
+it('keeps a manually sampled frame when a controlled parent echoes its state', () => {
+  const ref = createRef<BloubBotRef>()
+  let time = 0
+
+  function Preview() {
+    const [state, setState] = useState<StateId>('idle')
+
+    return (
+      <BloubBot
+        ref={ref}
+        frozenAt={0}
+        state={state}
+        onStateChange={setState}
+        layer={(ctx) => {
+          time = ctx.time()
+          return null
+        }}
+      />
+    )
+  }
+
+  const dispose = render(<Preview />, document.createElement('div'))
+
+  try {
+    flushSync(() => ref.current!.renderAt(3))
+    expect(time).toBe(3)
+  } finally {
+    dispose()
+  }
 })
