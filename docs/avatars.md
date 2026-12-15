@@ -1,33 +1,33 @@
-# 头像参数
+# Avatar reference
 
-## 外观
+## Appearance
 
-| 参数         | 可选值                                                                                                                                                                |
+| Prop         | Accepted values                                                                                                                                                       |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shape`      | `circle`、`pebble`、`squircle`、`capsule`、`triangle`、`hexagon`、`cloud`、`droplet`、`square`、`diamond`、`pentagon`、`ghost`、`jellyfish`、`octopus`                |
-| `expression` | `neutral`、`attentive`、`surprised`、`excited`、`happy`、`laughing`、`angry`、`sad`、`scared`、`wary`、`confused`、`curious`、`proud`、`shy`、`unimpressed`、`sleepy` |
-| `color`      | `ink`、`cream`、`brown`、`red`、`orange`、`amber`、`green`、`turquoise`、`blue`、`purple`、`pink`、`gray`，或形如 `#3b93f0` 的色值                                    |
-| `character`  | 毛绒预设角色有 `nexo`、`vita`、`cloe`、`malu`、`yoshi`、`fred`                                                                                                        |
-| `transition` | 毛绒换装支持 `flip`、`pop`、`warp`、`dissolve`、`cut`，默认 `flip`                                                                                                    |
+| `shape`      | `circle`, `pebble`, `squircle`, `capsule`, `triangle`, `hexagon`, `cloud`, `droplet`, `square`, `diamond`, `pentagon`, `ghost`, `jellyfish`, `octopus`                |
+| `expression` | `neutral`, `attentive`, `surprised`, `excited`, `happy`, `laughing`, `angry`, `sad`, `scared`, `wary`, `confused`, `curious`, `proud`, `shy`, `unimpressed`, `sleepy` |
+| `color`      | `ink`, `cream`, `brown`, `red`, `orange`, `amber`, `green`, `turquoise`, `blue`, `purple`, `pink`, `gray` or a six-digit hex color such as `#3b93f0`                  |
+| `character`  | Plush presets include `nexo`, `vita`, `cloe`, `malu`, `yoshi` and `fred`.                                                                                             |
+| `transition` | Plush avatars support `flip`, `pop`, `warp`, `dissolve` and `cut`. The default is `flip`.                                                                             |
 
-可以通过主入口的 `SHAPES`、`EXPRESSIONS` 和 `COLORS` 读取所有外观选项。毛绒入口另有 `PLUSH_CHARACTERS`、`PLUSH_TRANSITIONS` 以及 `PLUSH_STATES`。
+Read `SHAPES`, `EXPRESSIONS` and `COLORS` from `@meowsora/bloub` to list the available options. The `@meowsora/bloub/plush` entry also exports `PLUSH_CHARACTERS`, `PLUSH_TRANSITIONS` and `PLUSH_STATES`.
 
-## 动作
+## Animation states
 
-| 适用头像   | `state`                                                                                   |
+| Avatar     | `state`                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------- |
-| 两者都支持 | `idle`、`thinking`、`wink`、`wide`、`notify`                                              |
-| 仅扁平     | `alert`、`exclaim`、`sleep`、`egg`、`hexagon`、`play`、`orbit`、`burst`、`comet`、`swirl` |
-| 仅毛绒     | `asleep`、`failed`                                                                        |
+| Both       | `idle`, `thinking`, `wink`, `wide`, `notify`                                              |
+| Flat only  | `alert`, `exclaim`, `sleep`, `egg`, `hexagon`, `play`, `orbit`, `burst`, `comet`, `swirl` |
+| Plush only | `asleep`, `failed`                                                                        |
 
-扁平版默认序列 `defaultCycle().blocks` 有 14 段。额外的 `swirl` 是可以单独调用的旋涡动作。`sleep` 会让扁平头像缩成跳动的小点，`asleep` 会让毛绒头像闭上眼睛并浮出睡眠符号。
+The default flat sequence, `defaultCycle().blocks`, has 14 blocks. Set `state="swirl"` to play the extra swirl animation. The flat `sleep` state shrinks the avatar to a pulsing dot. In the plush `asleep` state, the avatar closes its eyes and sleep symbols float above it.
 
-`BloubBot` 可以用 `ref` 取得 `BloubBotRef`。`seek(index, offset)` 跳到某一段，索引从零开始，偏移以秒为单位。`renderAt(seconds)` 按序列时间渲染。只需单个状态的静态图时，使用 `frozenAt={POSES[state]}`。
+Pass a `ref` to `BloubBot` to access a `BloubBotRef`. Call `seek(index, offset)` to move to a block using a zero-based index and an offset in seconds. Use `renderAt(seconds)` to render a point in the sequence. For a still image of one state, set `frozenAt={POSES[state]}`.
 
-## 渲染细节
+## Rendering details
 
-- `src/core` 根据秒数计算几何。64 个等角度采样点让不同轮廓可以逐点插值。身体半径为 100，SVG 画布从 −158 到 158，为轨道和彗星拖尾留出空间。
-- 眼睛投影在球面上。引擎为每种形状、状态和表情预先计算眼睛偏移，避免边缘抖动。切换动作时会从当前画面继续过渡。
-- `src/utils` 管理动画调度。同一帧率的头像共用刷新回调，每个头像保留独立时钟。离开视口时默认停止计时。
-- `src/plush` 负责纹理、眼睛和换装。灰度身体按色值着色并缓存。只有 `warp` 过渡临时使用 WebGL 2，无法使用时直接切换图片。
-- 浏览器打包工具需要处理 `new URL(..., import.meta.url)`。也可以将包里的 `dist/package/assets` 放到静态目录，设置 `assetBase="/avatars/"`。服务端默认输出占位 SVG，浏览器接管后再显示毛绒素材。提供公开的 `assetBase` 后，预设角色的身体可以随服务端页面一起输出。
+- `src/core` computes geometry from elapsed seconds. Each silhouette has 64 points sampled at equal angles so the engine can interpolate corresponding points between shapes. The body radius is 100. The SVG spans -158 to 158 on each axis to leave room for orbits and comet trails.
+- The engine projects eyes onto a sphere and precomputes eye offsets for each shape, state and expression to reduce jitter near the edges. State transitions start from the current frame.
+- `src/utils` schedules animation frames. Avatars with the same frame rate share a callback while keeping independent clocks. Their clocks pause offscreen by default.
+- `src/plush` handles textures, eyes and transitions. It tints grayscale bodies and caches the results. Only `warp` uses WebGL 2. If WebGL 2 is unavailable, the image changes immediately.
+- Use a browser bundler that supports `new URL(..., import.meta.url)`, or serve the contents of `dist/package/assets` from a public directory and set `assetBase="/avatars/"` to match its URL. By default, the server returns a placeholder SVG and the browser loads the plush images during hydration. With a public `assetBase`, the server can include the preset character's body image in the initial HTML.

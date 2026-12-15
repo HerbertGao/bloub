@@ -1,18 +1,24 @@
 # @meowsora/bloub
 
-React 19 动态头像组件库。`BloubBot` 绘制扁平 SVG 头像，`PlushBot` 使用 WebP 纹理绘制毛绒头像。两个入口支持浏览器和服务端渲染，随包提供 TypeScript 类型声明。
+Animated avatars for React. `BloubBot` draws a flat SVG avatar. `PlushBot` adds texture using WebP images. Both entry points support browser and server rendering and include TypeScript declarations.
 
-## 安装
+## Installation
 
-Web 项目请使用 React 19 和 React DOM 19。包发布到 npm 后，在项目目录运行以下命令即可安装。
+The React peer range is `^19.3.1`. For a web app, use matching versions of React and React DOM.
+
+Once the package is available on npm, install it with npm or pnpm.
 
 ```sh
 npm install @meowsora/bloub
 ```
 
-使用 pnpm 时运行 `pnpm add @meowsora/bloub`。本地试用可以先在源码仓库运行 `pnpm build` 和 `npm pack`，再到使用方项目运行 `pnpm add /实际路径/meowsora-bloub-0.1.0.tgz`。
+```sh
+pnpm add @meowsora/bloub
+```
 
-## 快速开始
+To try a local build, run `pnpm build` in this repository, then run `npm pack --pack-destination /path/to/output` with an existing directory outside the repository. In the consuming app, run `pnpm add /path/to/output/meowsora-bloub-0.1.0.tgz`.
+
+## Quick start
 
 ```tsx
 import { BloubBot } from '@meowsora/bloub'
@@ -30,27 +36,27 @@ function Avatars() {
 export { Avatars }
 ```
 
-如果只需要扁平头像，从 `@meowsora/bloub` 导入即可。npm 安装包包含全部图片，但只使用扁平入口时，Vite 不会把毛绒素材打进应用。
+For a flat avatar, import only from `@meowsora/bloub`. The npm package includes all the images, but Vite leaves them out of flat-only browser builds.
 
-## 常用属性
+## Common props
 
-| 属性                                  | 用法                                                        |
-| ------------------------------------- | ----------------------------------------------------------- |
-| `shape`、`expression`、`color`        | 选择形状、表情和颜色。颜色也支持 `#rrggbb`                  |
-| `size`                                | 设置 SVG 的宽和高，单位为像素                               |
-| `state`                               | 指定动作，如 `idle`、`thinking`、`wink`、`wide` 或 `notify` |
-| `fps`、`autoPause`                    | 限制刷新频率，默认在视口外或页面隐藏时暂停                  |
-| `paused`、`frozenAt`                  | 等过渡完成后暂停，或按秒定格在指定画面                      |
-| `follow`、`initialPhase`              | 跟随指针，或为多个头像设置不同的起始时间                    |
-| `className`、`style`、`ariaLabel`     | 设置样式和无障碍名称                                        |
-| `character`、`eyeScale`、`transition` | 毛绒版专用。选择预设角色、眼睛比例和换装过渡                |
-| `assetBase`                           | 毛绒版专用。指定以 `/` 结尾的公开图片目录                   |
+| Prop                                  | Behavior                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| `shape`, `expression`, `color`        | Choose the silhouette, expression and color. Colors also accept `#rrggbb` values. |
+| `size`                                | Set the SVG width and height in pixels.                                           |
+| `state`                               | Choose an animation such as `idle`, `thinking`, `wink`, `wide` or `notify`.       |
+| `fps`, `autoPause`                    | Limit the frame rate. Avatars pause offscreen or in a hidden tab by default.      |
+| `paused`, `frozenAt`                  | Pause after a transition finishes or render a fixed time in seconds.              |
+| `follow`, `initialPhase`              | Follow the pointer or give each avatar a different starting offset.               |
+| `className`, `style`, `ariaLabel`     | Set CSS classes, inline styles and an accessible name.                            |
+| `character`, `eyeScale`, `transition` | Choose a plush preset, adjust its eyes or change the transition between looks.    |
+| `assetBase`                           | Set the public directory for plush images. Include the trailing slash.            |
 
-主入口导出 `SHAPES`、`EXPRESSIONS`、`COLORS` 和 `STATES`。毛绒入口导出 `PLUSH_SHAPES`、`PLUSH_CHARACTERS`、`PLUSH_STATES` 和 `PLUSH_TRANSITIONS`。完整参数表和渲染细节见源码仓库的 `docs/avatars.md`。
+The main entry exports `SHAPES`, `EXPRESSIONS`, `COLORS` and `STATES`. The plush entry exports `PLUSH_SHAPES`, `PLUSH_CHARACTERS`, `PLUSH_STATES` and `PLUSH_TRANSITIONS`. See `docs/avatars.md` in the source repository for the full list of options and rendering details.
 
-### 扁平头像的动作序列
+### Looping a sequence
 
-下面的头像会依次播放待机、思考和眨眼，然后循环。
+This flat avatar starts idle, thinks, winks and repeats.
 
 ```tsx
 import { BloubBot, makeBlock } from '@meowsora/bloub'
@@ -64,37 +70,37 @@ function Loop() {
 export { Loop }
 ```
 
-### 毛绒素材和服务端渲染
+### Plush images and server rendering
 
-使用 Vite 等支持 `new URL(..., import.meta.url)` 的打包工具时，应用构建会处理毛绒图片。服务端默认输出占位 SVG，浏览器接管后显示图片。
+Vite and other bundlers that support `new URL(..., import.meta.url)` process the plush images during the application build. By default, the server renders an SVG placeholder and the browser loads the images during hydration.
 
-如需在服务端输出预设角色的身体图片，可以把包内 `dist/package/assets/` 的内容复制到网站的公开目录，例如 `/avatars/`，并指定 `assetBase`。
+To include a preset character's body image in server-rendered HTML, copy the contents of `dist/package/assets/` from the installed package into a public directory such as `/avatars/`. Pass that URL to `assetBase`.
 
 ```tsx
 <PlushBot character="nexo" assetBase="/avatars/" size={96} />
 ```
 
-## 本地开发
+## Local development
 
-使用 Node.js 24 或 26，以及 `package.json` 中指定的 pnpm 版本。
+Use Node.js 24 or 26 and the pnpm version pinned in `package.json`.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开[本地预览页](http://localhost:5190/)即可并排比较两种头像。点击动作可以切换或重播，点击颜色值可以自选颜色。毛绒头像支持预设角色和换装过渡。选择「定格」可以查看动作的代表画面。
+Open the [local playground](http://localhost:5190/) to compare flat and plush avatars side by side. Select a state to play it, or select it again to replay it. Click the hex value to pick a custom color. Choose a plush character or select **Match flat** to share the flat avatar's appearance. Use **Freeze** to inspect a representative frame.
 
-| 命令                    | 用途                                                                        |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `pnpm check`            | 检查 TypeScript 类型                                                        |
-| `pnpm test`             | 运行单元测试                                                                |
-| `pnpm build`            | 将两个 ESM 入口、类型声明和图片构建到 `dist/package/`                       |
-| `pnpm build:playground` | 构建并检查预览页，可用 `pnpm preview` 查看                                  |
-| `pnpm test:package`     | 构建组件库，在独立 React 项目中安装压缩包并检查类型、服务端渲染和浏览器构建 |
-| `pnpm verify`           | 执行格式、代码、类型、单元测试、预览页和安装包检查                          |
-| `pnpm assets`           | 素材变动后重新生成 WebP 清单                                                |
+| Command                 | Purpose                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`            | Check TypeScript types.                                                                                               |
+| `pnpm test`             | Run the unit tests.                                                                                                   |
+| `pnpm build`            | Build the two ESM entries, declarations and images in `dist/package/`.                                                |
+| `pnpm build:playground` | Build and check the playground. Run `pnpm preview` to view it.                                                        |
+| `pnpm test:package`     | Build the library, install the tarball in a temporary React app and check types, server rendering and browser builds. |
+| `pnpm verify`           | Check formatting, lint, types, unit tests, the playground and the installed package.                                  |
+| `pnpm assets`           | Regenerate the asset manifest after changing WebP files.                                                              |
 
-## 来源与许可
+## Credits and license
 
-`@meowsora/bloub` 是独立维护的 React 版本。动画数据、原始实现和毛绒素材来自 Jérémy Perret 的 [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f)。发行包保留原始 MIT 许可和版权声明，详见 `LICENSE`。
+`@meowsora/bloub` is an independently maintained React port of [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret. The original project supplied the animation data, implementation and plush images. The package includes the original MIT license and copyright notice in `LICENSE`.
