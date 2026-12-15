@@ -1,6 +1,8 @@
 import { Fragment, memo, useLayoutEffect } from 'react'
+import type { SyntheticEvent } from 'react'
 import type { RenderedEye } from '../core/engine.js'
 import type { BotLayerContext } from '../components/BloubBot.js'
+import { NOTIF_BLUE } from '../core/decor.js'
 import { BODY_RADIUS } from '../core/geometry.js'
 import { PlushBody } from './body.js'
 import type { BodyChange } from './body.js'
@@ -25,6 +27,7 @@ import { equalContent } from '../utils/equal.js'
 interface PlushLayerProps {
   context: BotLayerContext
   onReady: (context: BotLayerContext) => void
+  onImageError: () => void
   change: BodyChange
   transition: PlushTransition
   frozen?: boolean
@@ -38,6 +41,15 @@ interface PlushLayerProps {
   notif: string | null
   dots: DotsTrack
   zs: DotsTrack
+}
+
+interface BallProps {
+  image: string | null
+  fill: string
+  x: number
+  y: number
+  r: number
+  opacity?: number
 }
 
 type EyeProps = {
@@ -72,6 +84,25 @@ const PLUS = {
 const ISOLATE = {
   isolation: 'isolate',
 } as const
+
+function Ball({ image, fill, x, y, r, opacity }: BallProps) {
+  if (!image) {
+    return <circle cx={x} cy={y} r={r} fill={fill} opacity={opacity} />
+  }
+
+  const radius = r / BALL_SIZE
+
+  return (
+    <image
+      href={image}
+      x={x - radius}
+      y={y - radius}
+      width={2 * radius}
+      height={2 * radius}
+      opacity={opacity}
+    />
+  )
+}
 
 // Only body transitions move the texture. Eyes, badges and dots follow the sampled frame.
 function PlushLayer(props: PlushLayerProps) {
@@ -110,9 +141,26 @@ function PlushLayer(props: PlushLayerProps) {
 
   const notif = frame.notif
 
+  function onImageError({ target }: SyntheticEvent<SVGGElement>) {
+    // During a dissolve the old image can still fail after its replacement is ready.
+    if (
+      change.before.url !== change.after.url &&
+      target instanceof Element &&
+      target.getAttribute('href') === change.before.url
+    ) {
+      return
+    }
+
+    props.onImageError()
+  }
+
   return (
     <g visibility={change.after.url === null ? 'hidden' : undefined}>
-      <g opacity={frame.bodyAlpha} transform={sx === 1 && sy === 1 ? undefined : `scale(${sx},${sy})`}>
+      <g
+        onErrorCapture={onImageError}
+        opacity={frame.bodyAlpha}
+        transform={sx === 1 && sy === 1 ? undefined : `scale(${sx},${sy})`}
+      >
         <PlushBody change={change} transition={transition} frame={step} size={props.size} />
         {frame.eyes.map((eye, i) => (
           <Eye
@@ -130,18 +178,17 @@ function PlushLayer(props: PlushLayerProps) {
           />
         ))}
       </g>
-      {props.dot &&
-        thinkingDots(props.dots, t).map((dot, i) => (
-          <image
-            key={i}
-            href={props.dot!}
-            x={(dot.x - dot.r / BALL_SIZE) * BODY_RADIUS}
-            y={(dot.y - dot.r / BALL_SIZE) * BODY_RADIUS}
-            width={((2 * dot.r) / BALL_SIZE) * BODY_RADIUS}
-            height={((2 * dot.r) / BALL_SIZE) * BODY_RADIUS}
-            opacity={dot.opacity}
-          />
-        ))}
+      {thinkingDots(props.dots, t).map((dot, i) => (
+        <Ball
+          key={i}
+          image={props.dot}
+          fill={context.ink()}
+          x={dot.x * BODY_RADIUS}
+          y={dot.y * BODY_RADIUS}
+          r={dot.r * BODY_RADIUS}
+          opacity={dot.opacity}
+        />
+      ))}
       {sleepZs(props.zs, t).map((z, i) => {
         const h = (z.size * BODY_RADIUS) / 2
         const cx = z.x * BODY_RADIUS
@@ -160,15 +207,7 @@ function PlushLayer(props: PlushLayerProps) {
           />
         )
       })}
-      {notif && props.notif && (
-        <image
-          href={props.notif}
-          x={notif.x - notif.r / BALL_SIZE}
-          y={notif.y - notif.r / BALL_SIZE}
-          width={(2 * notif.r) / BALL_SIZE}
-          height={(2 * notif.r) / BALL_SIZE}
-        />
-      )}
+      {notif && <Ball image={props.notif} fill={NOTIF_BLUE} {...notif} />}
     </g>
   )
 }
