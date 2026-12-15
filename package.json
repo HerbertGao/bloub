@@ -1,0 +1,82 @@
+{
+  "name": "@norbert_bodziony/bloub",
+  "private": false,
+  "version": "0.7.0",
+  "type": "module",
+  "description": "SVG recreation of the x.ai bot avatar. One shape morphing through 14 states, measured off the reference video frame by frame.",
+  "license": "MIT",
+  "author": "Jérémy Perret",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NorbertBodziony/bloub.git"
+  },
+  "homepage": "https://bloub-app.pages.dev",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "svg",
+    "animation",
+    "avatar",
+    "solid-js",
+    "morphing",
+    "plush"
+  ],
+  "packageManager": "bun@1.4.0",
+  "files": [
+    "dist/package/index.js",
+    "dist/package/server.js",
+    "dist/package/plush.js",
+    "dist/package/plush-server.js",
+    "dist/package/chunks",
+    "dist/package/assets",
+    "dist/package/types"
+  ],
+  "types": "./dist/package/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/package/types/index.d.ts",
+      "browser": "./dist/package/index.js",
+      "import": "./dist/package/server.js",
+      "default": "./dist/package/server.js"
+    },
+    "./plush": {
+      "types": "./dist/package/types/plush/index.d.ts",
+      "browser": "./dist/package/plush.js",
+      "import": "./dist/package/plush-server.js",
+      "default": "./dist/package/plush-server.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run typecheck && bun run build:app && bun run build:package",
+    "build:app": "vite build",
+    "build:package": "vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:package": "bun run build:package && tsc -p tsconfig.package-test.json && bun tests/package-runtime.ts",
+    "test:tarball": "bun tools/test-package-tarball.mjs",
+    "pack:check": "bun run test:package && bun run test:tarball",
+    "prepublishOnly": "bun run test && bun run typecheck && bun run pack:check"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "^2.0.0-rc.0",
+    "solid-js": "^2.0.0-rc.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^26.0.0",
+    "@solidjs/vite-plugin": "3.0.0-next.30",
+    "@solidjs/web": "2.0.0-rc.0",
+    "happy-dom": "^20.11.2",
+    "mediabunny": "^1.54.0",
+    "solid-js": "2.0.0-rc.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.2.1",
+    "vitest": "^4.1.10"
+  }
+}
