@@ -10,7 +10,13 @@
 | `character`  | Plush presets include `nexo`, `vita`, `cloe`, `malu`, `yoshi` and `fred`.                                                                                             |
 | `transition` | Plush avatars support `flip`, `pop`, `warp`, `dissolve` and `cut`. The default is `flip`.                                                                             |
 
-Read `SHAPES`, `EXPRESSIONS` and `COLORS` from `@meowsora/bloub` to list the available options. The `@meowsora/bloub/plush` entry also exports `PLUSH_CHARACTERS`, `PLUSH_TRANSITIONS` and `PLUSH_STATES`.
+Both components default to a 320 px circle in `ink` with a `neutral` face. Set `size` to change both dimensions in CSS pixels. Use `className`, `style` and `ariaLabel` on the root SVG.
+
+- `BloubBot` uses `paper` for the eyes and distant particles. It accepts CSS colors and defaults to `#f9f9f9`.
+- `PlushBot` uses the selected character’s shape, color and default face. Omit `character` to choose your own shape and color. Set `eyeScale` to adjust eye size and spacing together. It defaults to 1.
+- Pass a `BotExpression` object to `expression` for a custom face. Use any string for its `id`. Supply a new object when the face changes so cached eye placement stays accurate.
+
+The main entry exports `SHAPES`, `EXPRESSIONS`, `COLORS` and `STATES`. Each entry has an `id`. The plush entry exports `PLUSH_CHARACTERS` with character details and `PLUSH_SHAPES`, `PLUSH_TRANSITIONS` and `PLUSH_STATES` as lists of IDs.
 
 ## Animation states
 
@@ -20,14 +26,65 @@ Read `SHAPES`, `EXPRESSIONS` and `COLORS` from `@meowsora/bloub` to list the ava
 | Flat only  | `alert`, `exclaim`, `sleep`, `egg`, `hexagon`, `play`, `orbit`, `burst`, `comet`, `swirl` |
 | Plush only | `asleep`, `failed`                                                                        |
 
-The default flat sequence, `defaultCycle().blocks`, has 14 blocks. Set `state="swirl"` to play the extra swirl animation. The flat `sleep` state shrinks the avatar to a pulsing dot. In the plush `asleep` state, the avatar closes its eyes and sleep symbols float above it.
+Set `state` to select one animation. Both avatars default to `idle`. Flat `thinking` turns the body into three pulsing dots. Plush `thinking` keeps the body and places the dots above it. Flat `sleep` shrinks to a dot. Plush `asleep` closes the eyes and adds floating sleep symbols.
 
-Pass a `ref` to `BloubBot` to access a `BloubBotRef`. Call `seek(index, offset)` to move to a block using a zero-based index and an offset in seconds. Use `renderAt(seconds)` to render a point in the sequence. For a still image of one state, set `frozenAt={POSES[state]}`.
+Flat avatars use your `expression` in `idle` and `swirl`. Plush avatars use it in `idle` and `thinking`. Other states supply their own faces. Check `baseBody` on each flat state to see whether it uses your chosen shape.
 
-## Rendering details
+## Timing and pointer tracking
 
-- `src/core` computes geometry from elapsed seconds. Each silhouette has 64 points sampled at equal angles so the engine can interpolate corresponding points between shapes. The body radius is 100. The SVG spans -158 to 158 on each axis to leave room for orbits and comet trails.
-- The engine projects eyes onto a sphere and precomputes eye offsets for each shape, state and expression to reduce jitter near the edges. State transitions start from the current frame.
-- `src/utils` schedules animation frames. Avatars with the same frame rate share a callback while keeping independent clocks. Their clocks pause offscreen by default.
-- `src/plush` handles textures, eyes and transitions. It tints grayscale bodies and caches the results. Only `warp` uses WebGL 2. If WebGL 2 is unavailable, the image changes immediately.
-- Use a browser bundler that supports `new URL(..., import.meta.url)`, or serve the contents of `dist/package/plush/assets/` from a public directory and set `assetBase="/avatars/"` to match its URL. By default, the server returns a placeholder SVG and the browser loads the plush images during hydration. With a public `assetBase`, the server can include the preset character's body image in the initial HTML.
+All time values are in seconds.
+
+| Prop           | Effect                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `initialPhase` | Start at an offset on mount. A cycle uses its own timeline. A standalone state uses its local time.                                  |
+| `fps`          | Limit the frame rate. Omit it or pass 0 to follow the display refresh rate.                                                          |
+| `autoPause`    | Pause offscreen and in hidden tabs by default. Set to `false` to opt out.                                                            |
+| `paused`       | Hold cycle progress and let transitions settle. Active pointer tracking can keep the avatar moving.                                  |
+| `frozenAt`     | Draw a fixed pose in the current state. This stops the live clock, ignores `initialPhase` on mount and skips plush body transitions. |
+| `follow`       | Track a mouse or pen in `idle`. Flat avatars can also follow in `swirl`.                                                             |
+
+For a still flat avatar, use `state="wink"` with `frozenAt={POSES.wink}`. The main entry exports `POSES` with a suggested time for every flat state.
+
+## Loop a flat animation
+
+Pass `playing` to loop the 14 blocks in `defaultCycle().blocks`. The extra `swirl` state is available in custom cycles. Each block lasts for its full `duration`, including the transition into it. Use `makeBlock` for the preset duration.
+
+```tsx
+import { BloubBot, makeBlock } from '@meowsora/bloub'
+
+const cycle = [makeBlock('idle'), { state: 'thinking', duration: 3 }, makeBlock('wink')] as const
+
+function LoopingAvatar() {
+  return <BloubBot size={96} cycle={cycle} playing />
+}
+
+export { LoopingAvatar }
+```
+
+- Set `playing={false}` to stay on the current block while its animation continues. Use `paused` to stop at rest.
+- Change `block` to select a zero-based index. Set `elapsed` on mount or when resuming playback. Changing `elapsed` alone leaves the current position unchanged.
+- Use `onBlockChange`, `onStateChange` and `onElapsedChange` to display progress. The parent controls `playing` directly.
+- Pass a `BloubBotRef` through `ref` to access the root `svg`. Call `seek(index, offset)` to change live playback. Call `renderAt(seconds)` to preview a cycle frame without moving the live clock. The next live frame replaces the preview.
+- Use `totalDuration(cycle)`, `offsetOf(cycle, index)` and `blockAt(cycle, seconds)` to build a timeline. Times wrap in either direction.
+
+For scripted motion, pass a `gaze` function that returns a `Look` from elapsed seconds. Active pointer tracking takes priority. A custom `layer` can read `frame()`, sampled `time()` and live `clock()`. It replaces the body, eyes, particles and badge between the back and front orbit paths. Use `BotEngine` directly to sample geometry outside React.
+
+## Plush images and server rendering
+
+The plush entry uses `new URL(..., import.meta.url)` for its WebP files. With a compatible bundler, the server renders an SVG placeholder and the browser loads the images during hydration.
+
+To include a preset body in the initial HTML, serve the contents of `dist/package/plush/assets/` from the installed package at a public path such as `/avatars/`. Include the trailing slash in `assetBase`.
+
+```tsx
+import { PlushBot } from '@meowsora/bloub/plush'
+
+function ServerAvatar() {
+  return <PlushBot character="nexo" assetBase="/avatars/" size={96} />
+}
+
+export { ServerAvatar }
+```
+
+Custom colors require browser tinting. If tinting fails, the avatar keeps its last loaded body or uses a flat silhouette on the first load. Cross-origin image hosts must allow anonymous CORS requests for tinting and `warp`.
+
+Changing a character, shape or color uses `transition`. Choose `cut` for an immediate switch. Only `warp` needs WebGL 2. If it cannot initialize, the destination image appears directly.
