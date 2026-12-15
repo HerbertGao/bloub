@@ -659,8 +659,8 @@ function BloubBot(props: BloubBotProps) {
             height={HALF_VIEWBOX * 2}
           >
             <path d={frame.bodyPath} fill="#fff" />
-            {frame.eyes.map((eye, i) => (
-              <path key={i} d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" />
+            {frame.eyes.map((eye) => (
+              <path key={eye.side} d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" />
             ))}
             {notch && <circle cx={notch.x} cy={notch.y} r={notch.r} fill="#000" />}
           </mask>

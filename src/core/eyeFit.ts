@@ -1,359 +1,184 @@
-import { EXPRESSIONS } from './expressions.js'
+import type { Look } from './engine.js'
 import type { BotExpression } from './expressions.js'
 import { eyePoses } from './face.js'
-import { radiusAtAngle, toPoints } from './contour.js'
+import { radiusAtAngle } from './contour.js'
 import type { Point } from './contour.js'
-import { SHAPES } from './shapes.js'
-import { STATES } from './states.js'
-import type { Pose, StateDef, StateId } from './states.js'
+import { PITCH, PITCH_MAX, TURN, YAW_MAX } from './gaze.js'
+import { clamp, lerp, TAU } from './math.js'
+import { STATE_BY_ID } from './states.js'
+import type { Pose, StateId } from './states.js'
 
-interface FaceGeometry {
-  gaze: Pose['gaze']
-  split: number
-  eyes: Pose['eyes']
-}
-
-interface Footprint {
-  x: number
-  y: number
-  ax: number
-  ay: number
-  r: number
-  m: [number, number, number, number]
-}
-
-interface FitSample {
-  footprints: Footprint[]
-  reference: Footprint[]
-  contour: Point[]
-  calContour: Point[]
-}
-
-const R = 100
+type FaceGeometry = Pick<Pose, 'gaze' | 'split' | 'eyes'>
+type Direction = -1 | 0 | 1
 
 const YAW_DRIFT = 5.5 + 1.6
 const PITCH_DRIFT = 4.2 + 1.3
 
-const X_DRIFT = 0.006
-const Y_DRIFT = 0.007
+// Project the eye centers and local axes together for fitting and rendering.
+function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
+  const poses = eyePoses(face.gaze, scale, face.split)
+  const step = TAU / sil.radii.length
+  let span = 0
 
-function footprints(faceGeometry: FaceGeometry, sil: Pose['sil'], radii: number[]): Footprint[] {
-  const out: Footprint[] = []
-  const poses = eyePoses(faceGeometry.gaze, R, faceGeometry.split)
+  for (const [i, e] of poses.entries()) {
+    const cfg = face.eyes[i]!
+    const phi = ((cfg.tilt ?? 0) * Math.PI) / 180
+    const cp = Math.cos(phi)
+    const sp = Math.sin(phi)
+    const { a, b, c, d } = e
+    e.a = a * cp + c * sp
+    e.b = b * cp + d * sp
+    e.c = -a * sp + c * cp
+    e.d = -b * sp + d * cp
 
-  for (let i = 0; i < 2; i++) {
-    const e = poses[i]!
+    // Smooth the eye trajectory over sharp corners without changing the body outline.
+    const angle = Math.atan2(e.y, e.x) - sil.rot
+    const fit =
+      (radiusAtAngle(sil.radii, angle - step) +
+        2 * radiusAtAngle(sil.radii, angle) +
+        radiusAtAngle(sil.radii, angle + step)) /
+      4
+    e.x *= fit
+    e.y *= fit
 
+    // Horizontal support of the projected capsule, including its rounded ends.
+    const r = Math.min(cfg.w, cfg.h)
+    span += Math.abs(e.a) * (cfg.w - r) + Math.abs(e.c) * (cfg.h - r) + r * Math.hypot(e.a, e.c)
+  }
+
+  const [left, right] = poses
+
+  if (left.depth > 0.02 && right.depth > 0.02) {
+    const halfGap = Math.max(0, ((span / 2 + 0.02) * scale - (right.x - left.x)) / 2)
+    left.x -= halfGap
+    right.x += halfGap
+  }
+
+  return poses
+}
+
+// Allow for breathing, rounding and the curvature between consecutive samples.
+const PADDING = 0.035
+const ARC_STEPS = 16
+
+function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
+  const poses = projectEyes(face, sil, 1)
+
+  for (const [i, e] of poses.entries()) {
     if (e.depth <= 0.02) {
       continue
     }
 
-    const cfg = faceGeometry.eyes[i]!
-    const phi = ((cfg.tilt ?? 0) * Math.PI) / 180
-    const cp = Math.cos(phi)
-    const sp = Math.sin(phi)
-    const ax = e.a * cp + e.c * sp
-    const ay = e.b * cp + e.d * sp
-    const cx = -e.a * sp + e.c * cp
-    const cy = -e.b * sp + e.d * cp
+    const { w, h } = face.eyes[i]!
+    const r = Math.min(w, h) / 2
+    const dx = w / 2 - r
+    const dy = h / 2 - r
 
-    const hw = Math.max(cfg.w * R, 0.01) / 2
-    const hh = Math.max(cfg.h * R, 0.01) / 2
-    const r = Math.min(hw, hh)
-
-    const long = hh > hw
-    const half = long ? hh - r : hw - r
-
-    const fit = radiusAtAngle(radii, Math.atan2(e.y, e.x) - sil.rot)
-
-    out.push({
-      x: e.x * fit,
-      y: e.y * fit,
-      ax: (long ? cx : ax) * half,
-      ay: (long ? cy : ay) * half,
-      r,
-      m: [ax, ay, cx, cy],
-    })
-  }
-
-  return out
-}
-
-function closestApproach(pts: Point[], x0: number, y0: number, x1: number, y1: number) {
-  const sx = x1 - x0
-  const sy = y1 - y0
-  const len2 = sx * sx + sy * sy
-  let best = Infinity
-  let vx = 0
-  let vy = 0
-
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]!
-    let t = len2 > 0 ? ((p.x - x0) * sx + (p.y - y0) * sy) / len2 : 0
-    t = t < 0 ? 0 : t > 1 ? 1 : t
-
-    const ex = x0 + t * sx - p.x
-    const ey = y0 + t * sy - p.y
-    const d2 = ex * ex + ey * ey
-
-    if (d2 < best) {
-      best = d2
-      vx = ex
-      vy = ey
+    for (let j = 0; j < ARC_STEPS; j++) {
+      const t = (TAU * (j + 0.5)) / ARC_STEPS
+      const u = Math.cos(t)
+      const v = Math.sin(t)
+      const x = r * u + Math.sign(u) * dx
+      const y = r * v + Math.sign(v) * dy
+      out.push({ x: e.x + e.a * x + e.c * y, y: e.y + e.b * x + e.d * y })
     }
-  }
-
-  const d = Math.sqrt(best)
-
-  return {
-    d,
-    ux: d > 1e-9 ? vx / d : 0,
-    uy: d > 1e-9 ? vy / d : 0,
   }
 }
 
-const DRIFT_MARGIN = Math.hypot(X_DRIFT, Y_DRIFT) * R
+// Push the whole face in from each protruding point, across all sampled directions.
+// Compute once per shape and face so the correction stays fixed during gaze drift.
+function solveOffsets(radii: number[], points: Point[]): Point {
+  let x = 0
+  let y = 0
 
-// Find the tightest clearance from either projected eye capsule to the body outline.
-function worstClearance(pts: Point[], emps: Footprint[], tx: number, ty: number) {
-  let margin = Infinity
-  let ux = 0
-  let uy = 0
+  for (let i = 0; i < 8; i++) {
+    let moved = false
 
-  for (const e of emps) {
-    const x = e.x + tx
-    const y = e.y + ty
-    const a = closestApproach(pts, x - e.ax, y - e.ay, x + e.ax, y + e.ay)
+    for (const point of points) {
+      const px = point.x + x
+      const py = point.y + y
+      const d = Math.hypot(px, py)
+      const limit = Math.max(0, radiusAtAngle(radii, Math.atan2(py, px)) - PADDING)
 
-    const [m0, m1, m2, m3] = e.m
-    const radius = e.r * Math.hypot(m0 * a.ux + m1 * a.uy, m2 * a.ux + m3 * a.uy) + DRIFT_MARGIN
-
-    if (a.d - radius < margin) {
-      margin = a.d - radius
-      ux = a.ux
-      uy = a.uy
-    }
-  }
-
-  return { margin, ux, uy }
-}
-
-const DIRECTIONS = 12
-const SEARCH_STEPS = 8
-
-// Search outward in 12 directions, then bisect the smallest shift that clears the contour.
-function solveOffsets(samples: FitSample[]): { x: number; y: number } {
-  if (!samples.length) {
-    return { x: 0, y: 0 }
-  }
-
-  function margin(tx: number, ty: number) {
-    let m = Infinity
-
-    for (const ep of samples) {
-      m = Math.min(m, worstClearance(ep.contour, ep.footprints, tx, ty).margin)
-    }
-
-    return m
-  }
-
-  let requiredMargin = Infinity
-
-  for (const ep of samples) {
-    requiredMargin = Math.min(requiredMargin, worstClearance(ep.calContour, ep.reference, 0, 0).margin)
-  }
-
-  let mx = 0
-  let my = 0
-  const emps = samples[0]!.footprints
-
-  for (const e of emps) {
-    mx -= e.x / emps.length
-    my -= e.y / emps.length
-  }
-
-  const searchRange = Math.max(0.35 * R, Math.hypot(mx, my) * 1.25)
-
-  requiredMargin = Math.min(requiredMargin, margin(mx, my))
-
-  const startValue = margin(0, 0)
-
-  if (startValue >= requiredMargin && startValue >= 0) {
-    return { x: 0, y: 0 }
-  }
-
-  const targetMargin = Math.max(requiredMargin, 0)
-
-  let bestX = 0
-  let bestY = 0
-  let bestLength = Infinity
-
-  let fallbackX = 0
-  let fallbackY = 0
-  let fallbackMargin = startValue
-
-  for (let d = 0; d < DIRECTIONS; d++) {
-    const a = (d / DIRECTIONS) * Math.PI * 2
-    const ux = Math.cos(a)
-    const uy = Math.sin(a)
-
-    if (margin(ux * searchRange, uy * searchRange) < targetMargin) {
-      for (const k of [0.3, 0.6, 1]) {
-        const m = margin(ux * searchRange * k, uy * searchRange * k)
-
-        if (m > fallbackMargin) {
-          fallbackMargin = m
-          fallbackX = ux * searchRange * k
-          fallbackY = uy * searchRange * k
-        }
-      }
-
-      continue
-    }
-
-    let lower = 0
-    let upper = searchRange
-
-    for (let i = 0; i < SEARCH_STEPS; i++) {
-      const mid = (lower + upper) / 2
-
-      if (margin(ux * mid, uy * mid) >= targetMargin) {
-        upper = mid
-      } else {
-        lower = mid
+      if (d > limit + 1e-5) {
+        const excess = (d - limit) / d
+        x -= px * excess
+        y -= py * excess
+        moved = true
       }
     }
 
-    if (upper < bestLength) {
-      bestLength = upper
-      bestX = ux * upper
-      bestY = uy * upper
+    if (!moved) {
+      break
     }
   }
 
-  const x = bestLength === Infinity ? fallbackX : bestX
-  const y = bestLength === Infinity ? fallbackY : bestY
-
-  return { x: +(x / R).toFixed(6), y: +(y / R).toFixed(6) }
+  return { x, y }
 }
 
-function faceForPose(def: StateDef, pose: Pose, expr: BotExpression | null): FaceGeometry {
-  if (def.baseFace && expr) {
-    return {
-      gaze: expr.gaze,
-      split: expr.split,
-      eyes: expr.eyes,
+const ZERO_OFFSET = { x: 0, y: 0 }
+
+const offsets = new WeakMap<number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
+const presets = new Map(
+  [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
+)
+
+function computeOffset(face: FaceGeometry, radii: number[], pose: Pose, direction: Direction): Point {
+  const points: Point[] = []
+  const sil = { ...pose.sil, radii }
+  const { yaw, pitch, roll } = face.gaze
+  const center = direction ? direction * TURN : yaw
+  const height = direction ? PITCH : pitch
+  const dx = direction ? YAW_MAX : YAW_DRIFT
+  const dy = direction ? PITCH_MAX : PITCH_DRIFT
+
+  for (const yaw of [center - dx, center, center + dx]) {
+    for (const pitch of [height - dy, height, height + dy]) {
+      sampleEyes(points, { ...face, gaze: { yaw, pitch, roll } }, sil)
     }
   }
 
-  return {
-    gaze: pose.gaze,
-    split: pose.split,
-    eyes: pose.eyes,
-  }
+  return solveOffsets(radii, points)
 }
 
-function dates(def: StateDef): number[] {
-  function signature(p: Pose) {
-    return JSON.stringify([p.gaze, p.split, p.eyes, p.sil.rot, p.sil.cx, p.sil.cy, p.sil.sx, p.sil.sy])
-  }
-
-  if (signature(def.pose(0)) === signature(def.pose(def.duration))) {
-    return [0]
-  }
-
-  const n = 3
-
-  return Array.from({ length: n }, (_, i) => (i / (n - 1)) * def.duration)
+function blendPoint(a: Point, b: Point, t: number): Point {
+  return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
 }
 
-function computeOffset(
-  def: StateDef,
-  radii: number[],
-  expr: BotExpression | null,
-): { x: number; y: number } {
-  const samples: FitSample[] = []
+// Cache source expressions by identity. Blended and custom faces can reuse a preset ID.
+function eyeOffset(radii: number[], state: StateId, expr: BotExpression, look: Look): Point {
+  const pose = presets.get(state)
 
-  for (const t of dates(def)) {
-    const pose = def.pose(t)
-    const contour = toPoints({ ...pose.sil, radii }, R)
-    const calContour = toPoints(pose.sil, R)
-    const v = faceForPose(def, pose, expr)
-
-    const extremes: FaceGeometry[] = []
-
-    for (const dy of [-YAW_DRIFT, YAW_DRIFT]) {
-      for (const dp of [-PITCH_DRIFT, PITCH_DRIFT]) {
-        extremes.push({
-          ...v,
-          gaze: {
-            yaw: v.gaze.yaw + dy,
-            pitch: v.gaze.pitch + dp,
-            roll: v.gaze.roll,
-          },
-        })
-      }
-    }
-
-    for (const c of extremes) {
-      samples.push({
-        footprints: footprints(c, pose.sil, radii),
-        reference: footprints(c, pose.sil, pose.sil.radii),
-        contour,
-        calContour,
-      })
-    }
-  }
-
-  return solveOffsets(samples)
-}
-
-const ZERO_OFFSET = { x: 0, y: 0 } as const
-
-function cacheKey(state: StateId, expr: string | null) {
-  return `${state}|${expr ?? ''}`
-}
-
-function buildOffsetTable(): Map<number[], Map<string, { x: number; y: number }>> {
-  return new Map(
-    SHAPES.map((bodyShape) => {
-      const byState = new Map<string, { x: number; y: number }>()
-
-      for (const def of STATES) {
-        if (!def.baseBody) {
-          continue
-        }
-
-        const expressions = def.baseFace ? [null, ...EXPRESSIONS] : [null]
-
-        for (const expr of expressions) {
-          byState.set(cacheKey(def.id, expr?.id ?? null), computeOffset(def, bodyShape.radii, expr))
-        }
-      }
-
-      return [bodyShape.radii, byState]
-    }),
-  )
-}
-
-// Precompute a single correction for all gaze extremes. Per-frame corrections cause jitter.
-const OFFSETS = buildOffsetTable()
-
-// The lookup uses the original radii array as its key. Custom shapes default to zero correction.
-function eyeOffset(radii: number[] | null, state: StateId, expr: string | null): { x: number; y: number } {
-  if (!radii) {
+  if (!pose) {
     return ZERO_OFFSET
   }
 
-  const byState = OFFSETS.get(radii)
+  const face = STATE_BY_ID.get(state)!.baseFace ? expr : pose
+  let byFace = offsets.get(radii)
 
-  if (!byState) {
-    return ZERO_OFFSET
+  if (!byFace) {
+    byFace = new WeakMap()
+    offsets.set(radii, byFace)
   }
 
-  return byState.get(cacheKey(state, expr)) ?? byState.get(cacheKey(state, null)) ?? ZERO_OFFSET
+  let cache = byFace.get(face)
+
+  if (!cache) {
+    cache = {}
+    byFace.set(face, cache)
+  }
+
+  const fit = (direction: Direction) => (cache[direction] ??= computeOffset(face, radii, pose, direction))
+
+  if (look.mix === 0) {
+    return fit(0)
+  }
+
+  // Pointer targets face left, while a plush thinking pose looks right.
+  const t = clamp(0.5 + look.yaw / (2 * (TURN - YAW_MAX)))
+  const target = t === 0 ? fit(-1) : t === 1 ? fit(1) : blendPoint(fit(-1), fit(1), t)
+
+  return look.mix === 1 ? target : blendPoint(fit(0), target, look.mix)
 }
 
-const TEST_HELPERS = { buildOffsetTable }
-
-export { eyeOffset, TEST_HELPERS }
+export { eyeOffset, projectEyes }

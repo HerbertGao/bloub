@@ -11,7 +11,6 @@ import {
   dotsVisibility,
   faceGrowth,
   lidMask,
-  matrixOf,
   restCapsule,
   unsquash,
   padFadeLevel,
@@ -98,9 +97,9 @@ function PlushLayer(props: PlushLayerProps) {
     eyeScale === 1
       ? null
       : faceGrowth(
-          frame.eyes.map((eye, i) => {
-            const pad = pads[i] ?? pads[0]
-            const m = matrixOf(eye.matrix)
+          frame.eyes.map((eye) => {
+            const pad = pads[eye.side]
+            const m = [...eye.coefficients]
             m[4] = (m[4] ?? 0) + pad.dx * BODY_RADIUS
             m[5] = (m[5] ?? 0) + pad.dy * BODY_RADIUS
 
@@ -123,11 +122,11 @@ function PlushLayer(props: PlushLayerProps) {
         />
         {frame.eyes.map((eye, i) => (
           <Eye
-            key={i}
-            id={`${context.uid}-eyelid-${i}`}
+            key={eye.side}
+            id={`${context.uid}-eyelid-${eye.side}`}
             eye={eye}
-            pad={pads[i] ?? pads[0]}
-            previous={padFade?.from?.[i] ?? padFade?.from?.[0]}
+            pad={pads[eye.side]}
+            previous={padFade?.from?.[eye.side]}
             fade={fade}
             sleep={sleep}
             href={props.padHref}
@@ -182,7 +181,7 @@ function PlushLayer(props: PlushLayerProps) {
 
 const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, dy, href }: EyeProps) {
   const old = previous && previous.file !== pad.file && fade < 1 ? previous : null
-  const m = matrixOf(eye.matrix)
+  const m = eye.coefficients
   const { w, h } = restCapsule(m, eye.open, eye.rest, eye.w, eye.h)
   const pieces = padPieces(pad, w, h)
   const correction = unsquash(m, eye.open)
