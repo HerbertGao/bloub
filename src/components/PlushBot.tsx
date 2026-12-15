@@ -224,9 +224,10 @@ function PlushBot(props: PlushBotProps) {
   const [switched, setSwitched] = useState(true)
   const body = switched ? change.after : change.before
   const padHref = body.href
-  const dot = useTint(body.href(BALL), state === 'thinking' ? body.ink : null)
-  const notif = useTint(body.href(BALL), state === 'notify' ? NOTIF_BLUE : null)
-  const fallback = url === null && !change.after.url
+  const [failed, setFailed] = useState<BodySpec>()
+  const fallback = failed === change.after || (url === null && !change.after.url)
+  const dot = useTint(body.href(BALL), !fallback && state === 'thinking' ? body.ink : null)
+  const notif = useTint(body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null)
 
   // Keep the old face until the visible side changes. While a transition is running
   // the latest request waits, superseding any intermediate colors or characters.
@@ -237,7 +238,7 @@ function PlushBot(props: PlushBotProps) {
 
     const ctx = context.current
 
-    if (!ctx || frozen || !change.after.url || transition === 'cut') {
+    if (!ctx || frozen || fallback || !change.after.url || transition === 'cut') {
       setChange({
         before: requested,
         after: requested,
@@ -258,7 +259,7 @@ function PlushBot(props: PlushBotProps) {
 
       setSwitched(transitionFrame(transition, 0).switched)
     }
-  }, [url, requested, change, frozen, transition])
+  }, [url, requested, change, frozen, fallback, transition])
 
   const step = useCallback(({ switched, finished }: { switched: boolean; finished: boolean }) => {
     setSwitched(switched)
@@ -292,8 +293,10 @@ function PlushBot(props: PlushBotProps) {
     [state, body.pads, base],
   )
 
+  const preloadEyes = Boolean(body.url) && !fallback && state !== 'asleep'
+
   useEffect(() => {
-    if (typeof Image === 'undefined') {
+    if (!preloadEyes || typeof Image === 'undefined') {
       return
     }
 
@@ -308,7 +311,7 @@ function PlushBot(props: PlushBotProps) {
     return () => {
       images.length = 0
     }
-  }, [body.pads, padHref])
+  }, [body.pads, padHref, preloadEyes])
 
   const previous = useRef(state)
   const lastLook = useRef<Look>(lookOf(state))
@@ -367,8 +370,11 @@ function PlushBot(props: PlushBotProps) {
       return null
     }
 
+    // A server-rendered image may have failed before hydration attached the error listener.
     return (
       <PlushLayer
+        key={client && body.url ? body.key : undefined}
+        onImageError={() => setFailed(body)}
         context={ctx}
         onReady={ready}
         change={visible}
@@ -394,7 +400,7 @@ function PlushBot(props: PlushBotProps) {
       shape={fallback ? shape : body.shape}
       color={fallback ? ink : body.ink}
       expression={face}
-      state={engineState(state)}
+      state={fallback && state === 'thinking' ? state : engineState(state)}
       fps={props.fps}
       autoPause={props.autoPause}
       paused={props.paused}

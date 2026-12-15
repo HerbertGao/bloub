@@ -317,6 +317,53 @@ describe('plush asset changes', () => {
     expect(bot.host.querySelector('rect')?.getAttribute('fill')).toBe('#8b5cf6')
   })
 
+  it.each(['image[href$="nexo-body.webp"]', 'svg svg image'])(
+    'falls back on %s failure and recovers',
+    async (selector) => {
+      const bot = mountPlush()
+      await bot.render({ character: 'vita' })
+      await bot.render({ character: 'nexo', transition: 'dissolve' })
+      act(() => {
+        bot.body()!.dispatchEvent(new Event('error'))
+      })
+      expect(bot.body()?.getAttribute('href')).toContain('vita-body')
+      const failed = bot.host.querySelector(selector)!
+      act(() => {
+        failed.dispatchEvent(new Event('error'))
+      })
+      expect(bot.host.querySelector('mask path')).toBeTruthy()
+      expect(bot.host.querySelector('rect')?.getAttribute('fill')).toBe('#e45206')
+
+      await bot.render({ character: 'cloe' })
+      bot.advance()
+      act(() => {
+        failed.dispatchEvent(new Event('error'))
+      })
+      expect(bot.body()?.getAttribute('href')).toBe('/avatars/cloe-body.webp')
+      expect(bot.running()).toBe(false)
+    },
+  )
+
+  it('keeps the thinking animation when all textures fail', async () => {
+    const bot = mountPlush()
+    bot.load.mockRejectedValue(new Error('missing textures'))
+    await bot.render({ character: 'vita', state: 'thinking', frozenAt: 1 })
+    act(() => {
+      bot.body()!.dispatchEvent(new Event('error'))
+    })
+    expect(bot.host.querySelectorAll('circle')).toHaveLength(2)
+  })
+
+  it.each([
+    ['thinking', 3, '#22c377'],
+    ['notify', 1, '#2496e8'],
+  ] as const)('keeps %s visible without the ball texture', async (state, count, fill) => {
+    const bot = mountPlush()
+    bot.load.mockRejectedValueOnce(new Error('missing ball'))
+    await bot.render({ character: 'vita', state, frozenAt: 1 })
+    expect(bot.host.querySelectorAll(`circle[fill="${fill}"]`)).toHaveLength(count)
+  })
+
   it('shares eye textures and skips hidden decorations and case-only color changes', async () => {
     const bot = mountPlush()
     await bot.render({ color: '#AABBCC' })
