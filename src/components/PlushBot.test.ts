@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { PlushBot } from './PlushBot'
-import { PLUSH_STATES } from '../plush/catalogue'
+import { PLUSH_CHARACTERS, PLUSH_STATES } from '../plush/catalogue'
 
 function body(host: HTMLElement) {
   const image = host.querySelector('svg image')
@@ -134,4 +134,57 @@ describe('plush loading', () => {
       host.remove()
     }
   })
+})
+
+it('uses the right texture when only the right eye faces the viewer', () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const vita = PLUSH_CHARACTERS.find((character) => character.id === 'vita')!
+
+  try {
+    flushSync(() =>
+      root.render(
+        createElement(PlushBot, {
+          character: vita.id,
+          expression: {
+            ...vita.face,
+            gaze: { yaw: -90, pitch: 0, roll: 0 },
+          },
+          frozenAt: 0,
+        }),
+      ),
+    )
+    const eyes = [...host.querySelectorAll('svg svg image')]
+    expect(eyes.length).toBeGreaterThan(0)
+    expect(eyes.every((eye) => eye.getAttribute('href')?.includes('vita-eye1-x.webp'))).toBe(true)
+  } finally {
+    root.unmount()
+  }
+})
+
+it('keeps the eyelid transform finite at grazing angles during a blink', () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const nexo = PLUSH_CHARACTERS.find((character) => character.id === 'nexo')!
+
+  try {
+    for (const pitch of [-79, -78, -77]) {
+      flushSync(() =>
+        root.render(
+          createElement(PlushBot, {
+            character: nexo.id,
+            expression: {
+              ...nexo.face,
+              gaze: { yaw: 27, pitch, roll: 0 },
+            },
+            frozenAt: 1.481,
+          }),
+        ),
+      )
+      expect(host.querySelector('mask')).toBeTruthy()
+      expect(host.innerHTML).not.toMatch(/Infinity|NaN/)
+    }
+  } finally {
+    root.unmount()
+  }
 })

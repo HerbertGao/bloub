@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { BotEngine } from './engine'
 import type { RenderedEye } from './engine'
-import { eyeOffset, TEST_HELPERS } from './eyeFit'
-import { EXPRESSIONS } from './expressions'
+import { eyeOffset } from './eyeFit'
+import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions'
+import { lookTarget } from './gaze'
 import { DEFAULT_SHAPE, SHAPES, SHAPE_BY_ID } from './shapes'
 import { STATES } from './states'
 import type { StateId } from './states'
 
 const R = 100
+const NEUTRAL = EXPRESSION_BY_ID.get('neutral')!
+const SCARED = EXPRESSION_BY_ID.get('scared')!
+const CAPSULE = SHAPE_BY_ID.get('capsule')!.radii
+const REST = {
+  yaw: 0,
+  pitch: 0,
+  mix: 0,
+  spin: 0,
+  wander: 1,
+}
 
 function bodyContour(d: string) {
   const pts: Array<{ x: number; y: number }> = []
@@ -40,37 +51,21 @@ function inside(poly: Array<{ x: number; y: number }>, x: number, y: number) {
   return on
 }
 
-function eyeContour(eye: RenderedEye, N = 32) {
-  const g = eye.d.match(/-?\d+\.?\d*/g)!.map(Number)
-  const hw = Math.abs(g[0]!)
-  const r = Math.abs(g[2]!)
-  const straight = Math.abs(g[1]!)
-  const m = eye.matrix.match(/-?\d+\.?\d*/g)!.map(Number)
-  const [a, b, c, d, e, f] = m as [number, number, number, number, number, number]
+function eyeContour(eye: RenderedEye) {
+  const r = Math.min(eye.w, eye.h) / 2
+  const dx = eye.w / 2 - r
+  const dy = eye.h / 2 - r
+  const [a, b, c, d, e, f] = eye.coefficients
   const out: Array<{ x: number; y: number }> = []
 
-  for (let i = 0; i < N; i++) {
-    const u = (i / N) * 4
-    let x: number
-    let y: number
-
-    if (u < 1) {
-      const t = Math.PI * (u - 0.5)
-      x = Math.cos(t) * r
-      y = -straight + Math.sin(t) * r
-    } else if (u < 2) {
-      x = hw
-      y = -straight + (u - 1) * 2 * straight
-    } else if (u < 3) {
-      const t = Math.PI * (u - 2 + 0.5)
-      x = Math.cos(t) * r
-      y = straight + Math.sin(t) * r
-    } else {
-      x = -hw
-      y = straight - (u - 3) * 2 * straight
+  // Each semicircle includes its two endpoints, where the straight edges begin.
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i <= 16; i++) {
+      const t = Math.PI * (i / 16 - (dx > 0 ? 0.5 : 0))
+      const x = sign * (dx + Math.cos(t) * r)
+      const y = sign * (dy + Math.sin(t) * r)
+      out.push({ x: a * x + c * y + e, y: b * x + d * y + f })
     }
-
-    out.push({ x: a * x + c * y + e, y: b * x + d * y + f })
   }
 
   return out
@@ -135,7 +130,7 @@ describe('custom body shapes', () => {
         expect(customized.eyes, `${state}/${expr?.id ?? 'pose'}`).toEqual(baseline.eyes)
       }
 
-      expect(eyeOffset(circle, state, null)).toEqual({ x: 0, y: 0 })
+      expect(eyeOffset(circle, state, NEUTRAL, REST)).toEqual({ x: 0, y: 0 })
     }
   })
 
@@ -173,9 +168,9 @@ describe('custom body shapes', () => {
       for (let t = 0; t <= duration + timeStep; t += timeStep) {
         out.push(
           e.sample(t).eyes.map((eye) => {
-            const n = eye.matrix.match(/-?\d+\.?\d*/g)!.map(Number)
+            const [, , , , x, y] = eye.coefficients
 
-            return { x: n[4]!, y: n[5]! }
+            return { x, y }
           }),
         )
       }
@@ -253,7 +248,7 @@ describe('custom body shapes', () => {
       )
     }
 
-    expect(expressionMorphs(circle).n, 'circle : morphs d expression').toBe(0)
+    expect(expressionMorphs(circle).n, 'circle : expression transitions').toBe(0)
 
     for (const bodyShape of SHAPES) {
       expect(atRest(bodyShape.radii).n, `${bodyShape.id} drift at rest`).toBeLessThanOrEqual(
@@ -266,14 +261,62 @@ describe('custom body shapes', () => {
 
       expect(
         expressionMorphs(bodyShape.radii).amplitude,
-        `${bodyShape.id} : morphs d expression`,
+        `${bodyShape.id} : expression transitions`,
       ).toBeLessThan(14)
     }
   })
 
-  it('build the offset table within budget', () => {
-    const t = performance.now()
-    TEST_HELPERS.buildOffsetTable()
-    expect(performance.now() - t).toBeLessThan(200)
+  it('keeps eyes inside and apart at rest and when tracking a pointer', () => {
+    const failures: string[] = []
+
+    for (const shape of SHAPES) {
+      for (const expr of EXPRESSIONS) {
+        const engine = new BotEngine(R, 'idle', shape.radii, expr)
+
+        function check(label: string) {
+          const frame = engine.sample(8.2)
+          const body = bodyContour(frame.bodyPath)
+          const [left, right] = frame.eyes.map(eyeContour)
+
+          if (!left || !right || Math.max(...left.map((p) => p.x)) >= Math.min(...right.map((p) => p.x))) {
+            failures.push(`${shape.id}/${expr.id} ${label} missing or overlapping`)
+          } else if ([...left, ...right].some((p) => !inside(body, p.x, p.y))) {
+            failures.push(`${shape.id}/${expr.id} ${label} outside`)
+          }
+        }
+
+        check('rest')
+
+        for (const nx of [-1, 0, 1]) {
+          for (const ny of [-1, 0, 1]) {
+            engine.setLook(lookTarget({ nx, ny, turnProgress: 1, pointer: true }), 0)
+            check(`pointer (${nx}, ${ny})`)
+          }
+        }
+      }
+    }
+
+    expect(failures).toEqual([])
+  })
+
+  it('fits custom and blended expressions according to geometry even when their IDs match', () => {
+    const baseline = new BotEngine(R, 'idle', CAPSULE, NEUTRAL).sample(1)
+    const scared = new BotEngine(R, 'idle', CAPSULE, SCARED).sample(1)
+    expect(scared.eyes).not.toEqual(baseline.eyes)
+
+    for (const expr of [{ ...NEUTRAL, id: SCARED.id }, blendExpression(NEUTRAL, SCARED, 0)]) {
+      expect(new BotEngine(R, 'idle', CAPSULE, expr).sample(1).eyes).toEqual(baseline.eyes)
+    }
+  })
+
+  it('avoids jumping when a gaze crosses the center', () => {
+    const left = eyeOffset(CAPSULE, 'idle', SCARED, { ...REST, mix: 1, yaw: -0.001 })
+    const right = eyeOffset(CAPSULE, 'idle', SCARED, { ...REST, mix: 1, yaw: 0.001 })
+    expect(Math.hypot(left.x - right.x, left.y - right.y)).toBeLessThan(0.001)
+  })
+
+  it('reuses offsets across frames for the same face and direction', () => {
+    const fit = eyeOffset(CAPSULE, 'idle', SCARED, REST)
+    expect(eyeOffset(CAPSULE, 'idle', SCARED, REST)).toBe(fit)
   })
 })

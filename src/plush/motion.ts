@@ -260,10 +260,6 @@ function faceGrowth(
   }))
 }
 
-function matrixOf(transform: string): number[] {
-  return (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
-}
-
 const LID_FRINGE = 30 / 205
 
 const LID_SOFT = 0.1
@@ -465,7 +461,6 @@ export {
   padFadeLevel,
   padFadeToggle,
   faceGrowth,
-  matrixOf,
   LID_FRINGE,
   LID_SOFT,
   LID_BANDS,

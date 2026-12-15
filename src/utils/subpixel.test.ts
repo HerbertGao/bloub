@@ -4,6 +4,8 @@ import { stabilizeEyes } from './subpixel'
 
 function eyeConfig(e: number, f: number, b = -0.17): RenderedEye {
   return {
+    side: 0,
+    coefficients: [0.98, b, 0.19, 0.92, e, f],
     d: 'M0,0',
     matrix: `matrix(0.98,${b},0.19,0.92,${e},${f})`,
     alpha: 1,
@@ -35,6 +37,7 @@ describe('stabilizeEyes', () => {
 
   it('publish changes to geometry, linear transforms and eye count', () => {
     const before = [eyeConfig(1, 1)]
+    expect(stabilizeEyes(before, [{ ...eyeConfig(1, 1), side: 1 }], 1)).not.toBe(before)
     expect(stabilizeEyes(before, [{ ...eyeConfig(1, 1), alpha: 0.9 }], 1)).not.toBe(before)
     expect(stabilizeEyes(before, [eyeConfig(1, 1, -0.1)], 1)).not.toBe(before)
     expect(stabilizeEyes(before, [eyeConfig(1, 1), eyeConfig(2, 2)], 1)).not.toBe(before)

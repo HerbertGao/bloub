@@ -24,7 +24,7 @@ type ExpressionId =
 
 /** Head orientation, eye spacing and eye shapes for a resting face. */
 interface BotExpression {
-  /** Identifier used for expression lookup and eye placement. */
+  /** Preset identifier. Eye placement follows the face geometry. */
   id: ExpressionId
   /** Resting head orientation in degrees. */
   gaze: HeadGaze

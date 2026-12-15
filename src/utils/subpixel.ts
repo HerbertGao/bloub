@@ -5,23 +5,9 @@ const PIXEL_TOLERANCE = 1 / 32
 
 const EXTENT_MARGIN = 1.5
 
-function coefficients(matrix: string): number[] | null {
-  const opening = matrix.indexOf('(')
-
-  if (!matrix.startsWith('matrix(') || !matrix.endsWith(')')) {
-    return null
-  }
-
-  const values = matrix
-    .slice(opening + 1, -1)
-    .split(',')
-    .map(Number)
-
-  return values.length === 6 && values.every(Number.isFinite) ? values : null
-}
-
 function withinTolerance(before: RenderedEye, after: RenderedEye, tolerance: number): boolean {
   if (
+    before.side !== after.side ||
     before.d !== after.d ||
     before.alpha !== after.alpha ||
     before.w !== after.w ||
@@ -34,21 +20,12 @@ function withinTolerance(before: RenderedEye, after: RenderedEye, tolerance: num
     return false
   }
 
-  if (before.matrix === after.matrix) {
-    return true
-  }
-
-  const m = coefficients(before.matrix)
-  const n = coefficients(after.matrix)
-
-  if (!m || !n) {
-    return false
-  }
-
+  const m = before.coefficients
+  const n = after.coefficients
   const W = (after.w / 2) * EXTENT_MARGIN
   const H = (after.h / 2) * EXTENT_MARGIN
-  const dx = Math.abs(n[0]! - m[0]!) * W + Math.abs(n[2]! - m[2]!) * H + Math.abs(n[4]! - m[4]!)
-  const dy = Math.abs(n[1]! - m[1]!) * W + Math.abs(n[3]! - m[3]!) * H + Math.abs(n[5]! - m[5]!)
+  const dx = Math.abs(n[0] - m[0]) * W + Math.abs(n[2] - m[2]) * H + Math.abs(n[4] - m[4])
+  const dy = Math.abs(n[1] - m[1]) * W + Math.abs(n[3] - m[3]) * H + Math.abs(n[5] - m[5])
 
   return Math.hypot(dx, dy) <= tolerance
 }
