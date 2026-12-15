@@ -12,46 +12,115 @@ import {
   RINGS,
   SWOOSH,
   particles,
-  type ArcSpec,
-  type DotRender,
 } from './decor.js'
-import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE, type HeadGaze } from './face.js'
+import type { ArcSpec, DotRender } from './decor.js'
+import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE } from './face.js'
+import type { HeadGaze } from './face.js'
 import { TAU, clamp, easings } from './math.js'
-import {
-  circle,
-  hullOfCircles,
-  polyPath,
-  profileFromPolygon,
-  silhouette,
-  type Silhouette,
-} from './contour.js'
+import { circle, hullOfCircles, polyPath, profileFromPolygon, silhouette } from './contour.js'
+import type { Silhouette } from './contour.js'
 
-export interface EyeCfg {
+/** Dimensions and orientation of one eye before the head is rotated. */
+interface EyeCfg {
+  /** Eye width as a fraction of the resting body radius. */
   w: number
+  /** Eye height as a fraction of the resting body radius. */
   h: number
+  /** Resting openness from 0 (closed) to 1 (fully open). */
   open: number
+  /** Eye rotation in degrees. Defaults to zero. */
   tilt?: number
 }
 
-export interface Pose {
+/**
+ * State geometry before projection, breathing and automatic gaze adjustments.
+ * Positions and distances use the resting body radius as one unit.
+ */
+interface Pose {
+  /** Body outline, center, rotation and scale. */
   sil: Silhouette
+  /** Horizontal offset of the pose. */
   offX: number
+  /** Vertical offset of the pose. */
   offY: number
+  /** Head orientation in degrees. */
   gaze: HeadGaze
+  /** Angular distance in degrees from the face center to each eye. */
   split: number
+  /** Left and right eye settings before projection. */
   eyes: [EyeCfg, EyeCfg]
+  /** Opacity shared by both eyes from 0 to 1. */
   eyeAlpha: number
+  /** Body opacity from 0 to 1. */
   bodyAlpha: number
+  /** Particle geometry in body radius units. */
   dots: DotRender[]
+  /** Orbit parameters before projection into SVG paths. */
   arcs: ArcSpec[]
-  notif: { x: number; y: number; r: number; notch: number } | null
+  /** Badge center, radius and cutout radius in body units, or `null` when absent. */
+  notif: {
+    x: number
+    y: number
+    r: number
+    notch: number
+  } | null
+  /** Whether particles are drawn behind the body. */
   dotsBehind: boolean
 }
 
-const pair = (w: number, h: number): [EyeCfg, EyeCfg] => [
-  { w, h, open: 1 },
-  { w, h, open: 1 },
-]
+/** Identifier of a built-in animation state for the flat avatar and engine. */
+type StateId =
+  | 'idle'
+  | 'thinking'
+  | 'wink'
+  | 'wide'
+  | 'alert'
+  | 'notify'
+  | 'exclaim'
+  | 'sleep'
+  | 'egg'
+  | 'hexagon'
+  | 'play'
+  | 'orbit'
+  | 'burst'
+  | 'comet'
+  | 'swirl'
+
+/** Timing and pose generator for a built-in animation state. */
+interface StateDef {
+  /** State ID accepted by `BloubBot` and `BotEngine.setState`. */
+  id: StateId
+  /** Default cycle block duration in seconds. */
+  duration: number
+  /** Optional lower bound in seconds for a block using this state. */
+  minDuration?: number
+  /** Time in seconds to blend into this state. */
+  morph: number
+  /** Whether entering this state triggers a blink. */
+  blinkIn: boolean
+  /** Whether a selected shape can replace the state silhouette. */
+  baseBody: boolean
+  /** Whether a selected expression can replace the state face. */
+  baseFace: boolean
+
+  /** Sample the pose at `local` seconds from the start of this state. */
+  pose(local: number): Pose
+}
+
+function pair(w: number, h: number): [EyeCfg, EyeCfg] {
+  return [
+    {
+      w,
+      h,
+      open: 1,
+    },
+    {
+      w,
+      h,
+      open: 1,
+    },
+  ]
+}
 
 function base(over: Partial<Pose> = {}): Pose {
   return {
@@ -76,25 +145,29 @@ const BAR_UPRIGHT = profileFromPolygon(hullOfCircles(0, -0.505, 0.132, 0, 0.13, 
 
 const BAR_ITALIC = profileFromPolygon(hullOfCircles(0, -0.2535, 0.1345, 0, 0.2535, 0.1345), 0, 0)
 
-const barUpright = (pose: Partial<Silhouette> = {}): Silhouette => ({
-  radii: [...BAR_UPRIGHT],
-  rot: 0,
-  cx: 0,
-  cy: BAR_UPRIGHT_CY,
-  sx: 1,
-  sy: 1,
-  ...pose,
-})
+function barUpright(pose: Partial<Silhouette> = {}): Silhouette {
+  return {
+    radii: [...BAR_UPRIGHT],
+    rot: 0,
+    cx: 0,
+    cy: BAR_UPRIGHT_CY,
+    sx: 1,
+    sy: 1,
+    ...pose,
+  }
+}
 
-const barItalic = (pose: Partial<Silhouette> = {}): Silhouette => ({
-  radii: [...BAR_ITALIC],
-  rot: 0,
-  cx: 0,
-  cy: 0,
-  sx: 1,
-  sy: 1,
-  ...pose,
-})
+function barItalic(pose: Partial<Silhouette> = {}): Silhouette {
+  return {
+    radii: [...BAR_ITALIC],
+    rot: 0,
+    cx: 0,
+    cy: 0,
+    sx: 1,
+    sy: 1,
+    ...pose,
+  }
+}
 
 const TEAR = polyPath(hullOfCircles(0, 0, 0.118, 0, 0.172, 0.012))
 
@@ -108,43 +181,16 @@ function spinningTriangle(rot: number): Silhouette {
   })
 }
 
-export type StateId =
-  | 'idle'
-  | 'thinking'
-  | 'wink'
-  | 'wide'
-  | 'alert'
-  | 'notify'
-  | 'exclaim'
-  | 'sleep'
-  | 'egg'
-  | 'hexagon'
-  | 'play'
-  | 'orbit'
-  | 'burst'
-  | 'comet'
-  | 'swirl'
-
-export interface StateDef {
-  id: StateId
-  duration: number
-  minDuration?: number
-  morph: number
-  blinkIn: boolean
-  /** Allow the selected body shape to replace this pose. */
-  baseBody: boolean
-  /** Allow the selected expression to replace this pose. */
-  baseFace: boolean
-  pose(local: number): Pose
-}
-
-export function dotPulse(t: number, index: number): number {
+/** Return a thinking dot's pulse strength (0 to 1) at `t` seconds. Dot indices start at zero. */
+function dotPulse(t: number, index: number): number {
   const p = ((((t - index * 0.5) / 1.5) % 1) + 1) % 1
   const k = p < 0.5 ? 0.5 - 0.5 * Math.cos(p * TAU) : 0
+
   return clamp(k * 2)
 }
 
-export const STATES: StateDef[] = [
+/** All built-in states, including those outside the default playback sequence. */
+const STATES: StateDef[] = [
   {
     id: 'idle',
     duration: 2.4,
@@ -165,11 +211,15 @@ export const STATES: StateDef[] = [
       const mid = dotPulse(t, 1)
 
       const emerge = 0.3 + 0.7 * easings.easeOutCubic(clamp(t / 0.3))
+
       return base({
-        sil: circle(DOT_R * (1 + (DOT_PEAK - 1) * mid), { cx: DOT_X[1]! }),
+        sil: circle(DOT_R * (1 + (DOT_PEAK - 1) * mid), {
+          cx: DOT_X[1]!,
+        }),
         eyeAlpha: 0,
         dots: [0, 2].map((i) => {
           const k = dotPulse(t, i)
+
           return {
             x: DOT_X[i]! * emerge,
             y: 0,
@@ -189,11 +239,23 @@ export const STATES: StateDef[] = [
     baseBody: true,
     pose: () =>
       base({
-        gaze: { yaw: -5.37, pitch: 4.55, roll: 6.7 },
+        gaze: {
+          yaw: -5.37,
+          pitch: 4.55,
+          roll: 6.7,
+        },
         split: 16.25,
         eyes: [
-          { w: 0.236, h: 0.464, open: 1 },
-          { w: 0.447, h: 0.089, open: 1 },
+          {
+            w: 0.236,
+            h: 0.464,
+            open: 1,
+          },
+          {
+            w: 0.447,
+            h: 0.089,
+            open: 1,
+          },
         ],
       }),
   },
@@ -206,7 +268,11 @@ export const STATES: StateDef[] = [
     baseBody: true,
     pose: () =>
       base({
-        gaze: { yaw: 6.92, pitch: -21.96, roll: 11.6 },
+        gaze: {
+          yaw: 6.92,
+          pitch: -21.96,
+          roll: 11.6,
+        },
         split: 18.43,
         eyes: pair(0.356, 0.875),
       }),
@@ -227,8 +293,13 @@ export const STATES: StateDef[] = [
 
       const buzz = Math.sin(t * 2.5 * TAU) * 0.005
       const tilt = (17.7 * Math.PI) / 180
+
       return base({
-        sil: barItalic({ rot: tilt, cx: x, cy: -0.325 - buzz }),
+        sil: barItalic({
+          rot: tilt,
+          cx: x,
+          cy: -0.325 - buzz,
+        }),
         eyeAlpha: 0,
         dots: [
           {
@@ -255,8 +326,13 @@ export const STATES: StateDef[] = [
       const pop = 1 + (NOTIF_POP - 1) * Math.sin(p * Math.PI) * (1 - p * 0.35)
       const r = NOTIF_R * (p < 1 ? pop : 1)
       const a = (NOTIF_ANGLE * Math.PI) / 180
+
       return base({
-        gaze: { yaw: -21.94, pitch: -5.82, roll: -12.2 },
+        gaze: {
+          yaw: -21.94,
+          pitch: -5.82,
+          roll: -12.2,
+        },
         split: 18.89,
         eyes: pair(0.505, 0.498),
         notif: {
@@ -279,7 +355,14 @@ export const STATES: StateDef[] = [
       base({
         sil: barUpright(),
         eyeAlpha: 0,
-        dots: [{ x: -0.012, y: 0.526, r: 0.113, opacity: 1 }],
+        dots: [
+          {
+            x: -0.012,
+            y: 0.526,
+            r: 0.113,
+            opacity: 1,
+          },
+        ],
       }),
   },
   {
@@ -291,7 +374,9 @@ export const STATES: StateDef[] = [
     blinkIn: false,
     pose: (t) =>
       base({
-        sil: circle(0.1585, { cy: 0.11 + Math.sin(t * (TAU / 0.6)) * 0.19 }),
+        sil: circle(0.1585, {
+          cy: 0.11 + Math.sin(t * (TAU / 0.6)) * 0.19,
+        }),
         eyeAlpha: 0,
       }),
   },
@@ -305,7 +390,11 @@ export const STATES: StateDef[] = [
     pose: () =>
       base({
         sil: silhouette('egg'),
-        gaze: { yaw: 19.97, pitch: 26.01, roll: -17.1 },
+        gaze: {
+          yaw: 19.97,
+          pitch: 26.01,
+          roll: -17.1,
+        },
         split: 11.07,
         eyes: pair(0.164, 0.385),
       }),
@@ -320,7 +409,11 @@ export const STATES: StateDef[] = [
     pose: () =>
       base({
         sil: silhouette('hexagon'),
-        gaze: { yaw: 23.11, pitch: 24.42, roll: -13.3 },
+        gaze: {
+          yaw: 23.11,
+          pitch: 24.42,
+          roll: -13.3,
+        },
         split: 13.37,
         eyes: pair(0.177, 0.411),
       }),
@@ -334,14 +427,22 @@ export const STATES: StateDef[] = [
     blinkIn: true,
     pose: (t) => {
       const fade = clamp(t / 0.35) * clamp((2.2 - t) / 0.5)
+
       return base({
         sil: spinningTriangle(0),
-        gaze: { yaw: 12, pitch: -8, roll: -6 },
+        gaze: {
+          yaw: 12,
+          pitch: -8,
+          roll: -6,
+        },
         split: 15,
         eyes: pair(0.18, 0.34),
         arcs: SWOOSH.map((s, i) => ({
           id: `sw${i}`,
-          seed: { ...s, cx: 0.45 - t * 0.42 },
+          seed: {
+            ...s,
+            cx: 0.45 - t * 0.42,
+          },
           t,
           opacity: fade,
         })),
@@ -362,7 +463,11 @@ export const STATES: StateDef[] = [
 
       const back = easings.easeInOutCubic(clamp((t - 1.6) / 0.9))
       const tri = spinningTriangle(rot)
-      const ball = circle(1, { rot })
+
+      const ball = circle(1, {
+        rot,
+      })
+
       const sil: Silhouette = {
         radii: tri.radii.map((r, i) => r + (ball.radii[i]! - r) * back),
         rot,
@@ -371,7 +476,9 @@ export const STATES: StateDef[] = [
         sx: 1,
         sy: 1,
       }
+
       const fade = clamp(t / 0.8) * clamp((3.6 - t) / 0.9)
+
       return base({
         sil,
         gaze: {
@@ -418,6 +525,7 @@ export const STATES: StateDef[] = [
     pose: (t) => {
       const collapse = 1 - 0.834 * easings.easeOutQuint(clamp(t / 0.7))
       const regrow = easings.easeOutQuint(clamp((t - 1.7) / 0.7))
+
       return base({
         sil: circle(collapse + (1 - collapse) * regrow),
         eyeAlpha: clamp((t - 1.85) / 0.4),
@@ -438,21 +546,28 @@ export const STATES: StateDef[] = [
       const collapse = 1 - (1 - COMET_DOT) * easings.easeOutQuint(clamp(t / 0.55))
       const regrow = easings.easeOutQuint(clamp((t - 1.85) / 0.6))
       const fade = clamp((t - 0.15) / 0.25) * clamp((1.95 - t) / 0.3)
+
       return base({
         sil: circle(collapse + (1 - collapse) * regrow, {
           cy: Math.sin(clamp(t / 1.7) * Math.PI) * 0.035,
         }),
         eyeAlpha: clamp((t - 2) / 0.35),
-        arcs: COMET_RIBBONS.map((s, i) => ({ id: `cm${i}`, seed: s, t, opacity: fade })),
+        arcs: COMET_RIBBONS.map((s, i) => ({
+          id: `cm${i}`,
+          seed: s,
+          t,
+          opacity: fade,
+        })),
       })
     },
   },
 ]
 
-export const STATE_BY_ID = new Map(STATES.map((s) => [s.id, s]))
+/** Look up timing and pose generation by state ID. */
+const STATE_BY_ID = new Map(STATES.map((s) => [s.id, s]))
 
-/** Local sample times for legible thumbnails. */
-export const POSES: Record<StateId, number> = {
+/** Suggested local time in seconds for a recognizable still preview of each state. */
+const POSES: Record<StateId, number> = {
   idle: 1,
   thinking: 1.1,
   wink: 0.8,
@@ -470,8 +585,8 @@ export const POSES: Record<StateId, number> = {
   comet: 1.15,
 }
 
-/** The 14-state demo sequence excludes swirl, which is available as a standalone transition. */
-export const SEQUENCE: StateId[] = [
+/** Playback order used by `defaultCycle()`. The `swirl` state is available separately. */
+const SEQUENCE: StateId[] = [
   'idle',
   'thinking',
   'wink',
@@ -487,3 +602,6 @@ export const SEQUENCE: StateId[] = [
   'burst',
   'comet',
 ]
+
+export { dotPulse, STATES, STATE_BY_ID, POSES, SEQUENCE }
+export type { EyeCfg, Pose, StateId, StateDef }

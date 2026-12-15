@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { StrictMode, createRef, useState, type ReactNode } from 'react'
+import { StrictMode, createRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
-import BloubBot, { type BloubBotRef } from './BloubBot'
+import { BloubBot } from './BloubBot'
+import type { BloubBotRef } from './BloubBot'
 import { blockAt, defaultCycle } from '../core/cycles'
 import { BotEngine } from '../core/engine'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, type ExpressionId } from '../core/expressions'
+import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '../core/expressions'
+import type { ExpressionId } from '../core/expressions'
 import { BODY_RADIUS } from '../core/geometry'
 import { DEFAULT_SHAPE, SHAPE_BY_ID } from '../core/shapes'
 
@@ -14,15 +17,18 @@ function manualClock() {
   let pending: FrameRequestCallback | null = null
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     pending = callback
+
     return 1
   })
   vi.stubGlobal('cancelAnimationFrame', () => {
     pending = null
   })
+
   return {
     get running() {
       return pending !== null
     },
+
     advance(ms: number) {
       const callback = pending
       pending = null
@@ -34,6 +40,7 @@ function manualClock() {
 function render(node: ReactNode, host: HTMLElement) {
   const root = createRoot(host)
   flushSync(() => root.render(node))
+
   return () => root.unmount()
 }
 
@@ -42,6 +49,7 @@ describe('BloubBot React', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     let bot: BloubBotRef | null | undefined
+
     const dispose = render(
       <BloubBot
         frozenAt={0}
@@ -65,6 +73,7 @@ describe('BloubBot React', () => {
     const onBlockChange = vi.fn()
     const onStateChange = vi.fn()
     let bot: BloubBotRef | null | undefined
+
     const dispose = render(
       <BloubBot
         frozenAt={0}
@@ -88,10 +97,13 @@ describe('BloubBot React', () => {
   })
 
   it('limits drawing to the requested frame rate', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const timer = manualClock()
     const host = document.createElement('div')
     const onElapsedChange = vi.fn()
+
     const dispose = render(
       <BloubBot cycle={defaultCycle().blocks} playing fps={30} onElapsedChange={onElapsedChange} />,
       host,
@@ -112,7 +124,9 @@ describe('BloubBot React', () => {
   })
 
   it('sleeps between low-rate frames', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const timer = manualClock()
     const host = document.createElement('div')
     const dispose = render(<BloubBot cycle={defaultCycle().blocks} playing fps={30} />, host)
@@ -138,25 +152,31 @@ describe('BloubBot React', () => {
   })
 
   it('shares a single frame request between bots with the same rate', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     let requests = 0
     let pending: FrameRequestCallback | null = null
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
       requests += 1
       pending = callback
+
       return requests
     })
     vi.stubGlobal('cancelAnimationFrame', () => {
       pending = null
     })
-    const advance = (ms: number) => {
+
+    function advance(ms: number) {
       const callback = pending
       pending = null
       flushSync(() => callback?.(ms))
     }
+
     const host = document.createElement('div')
     const images: Array<[string, number]> = []
     let time = 0
+
     const first = render(
       <BloubBot
         cycle={defaultCycle().blocks}
@@ -171,6 +191,7 @@ describe('BloubBot React', () => {
     advance(16)
     await Promise.resolve()
     const secondHost = document.createElement('div')
+
     const second = render(
       <BloubBot
         cycle={defaultCycle().blocks}
@@ -191,8 +212,10 @@ describe('BloubBot React', () => {
       await Promise.resolve()
     }
 
-    const sampleTimes = (bot: string) =>
-      images.filter(([avatar]) => avatar === bot).map(([, quand]) => quand)
+    function sampleTimes(bot: string) {
+      return images.filter(([avatar]) => avatar === bot).map(([, time]) => time)
+    }
+
     expect(sampleTimes('a').length).toBeGreaterThanOrEqual(3)
     expect(sampleTimes('b')).toEqual(sampleTimes('a'))
     expect(requests - before).toBeLessThanOrEqual(11)
@@ -205,10 +228,13 @@ describe('BloubBot React', () => {
   })
 
   it('keeps animation time accurate across slow frames', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const timer = manualClock()
     const host = document.createElement('div')
     const onElapsedChange = vi.fn()
+
     const dispose = render(
       <BloubBot
         cycle={[{ state: 'idle', duration: 100 }]}
@@ -237,16 +263,20 @@ describe('BloubBot React', () => {
   it('suspends offscreen avatars and resumes them on entry', async () => {
     const timer = manualClock()
     let observed: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+
     vi.stubGlobal(
       'IntersectionObserver',
       class {
         constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
           observed = callback
         }
+
         observe() {}
+
         disconnect() {}
       },
     )
+
     const host = document.createElement('div')
     const dispose = render(<BloubBot cycle={defaultCycle().blocks} playing />, host)
     await Promise.resolve()
@@ -271,6 +301,7 @@ describe('BloubBot React', () => {
     const { index, elapsed } = blockAt(blocks, phase)
     const onBlockChange = vi.fn()
     const host = document.createElement('div')
+
     const dispose = render(
       <BloubBot cycle={blocks} playing initialPhase={phase} onBlockChange={onBlockChange} />,
       host,
@@ -297,27 +328,33 @@ describe('BloubBot React', () => {
     const host = document.createElement('div')
     const root = createRoot(host)
     const cycle = [{ state: 'idle' as const, duration: 100 }]
+
     function update(paused: boolean, expression: ExpressionId = DEFAULT_EXPRESSION) {
       flushSync(() => root.render(<BloubBot cycle={cycle} paused={paused} expression={expression} />))
     }
+
     update(false)
     let ms = 1000
-    const images = async (n: number) => {
+
+    async function images(n: number) {
       for (let i = 0; i < n && timer.running; i++) {
         timer.advance((ms += 16))
         await Promise.resolve()
       }
     }
+
     await images(30)
     expect(timer.running).toBe(true)
 
     update(true)
     await Promise.resolve()
     const startTime = ms
+
     while (timer.running && ms - startTime < 5000) {
       timer.advance((ms += 16))
       await Promise.resolve()
     }
+
     expect(timer.running).toBe(false)
     const stopTime = host.innerHTML
 
@@ -332,19 +369,23 @@ describe('BloubBot React', () => {
 
     update(true)
     await Promise.resolve()
+
     while (timer.running) {
       timer.advance((ms += 16))
       await Promise.resolve()
     }
+
     update(true, 'surprised')
     await Promise.resolve()
     expect(timer.running).toBe(true)
     let draw = 0
+
     while (timer.running && draw < 400) {
       timer.advance((ms += 16))
       draw++
       await Promise.resolve()
     }
+
     expect(timer.running).toBe(false)
 
     expect((draw - 1) * 0.016).toBeGreaterThanOrEqual(BotEngine.SHAPE_MORPH)
@@ -357,9 +398,11 @@ describe('BloubBot React', () => {
     const bot = createRef<BloubBotRef>()
     const elapsed = vi.fn()
     const cycle = defaultCycle().blocks
+
     function Player() {
       const [block, setBlock] = useState(0)
       const [state, setState] = useState(cycle[0]!.state)
+
       return (
         <BloubBot
           ref={bot}
@@ -372,7 +415,9 @@ describe('BloubBot React', () => {
         />
       )
     }
+
     const dispose = render(<Player />, document.createElement('div'))
+
     try {
       elapsed.mockClear()
       flushSync(() => bot.current!.seek(2, 0.37))
@@ -385,21 +430,28 @@ describe('BloubBot React', () => {
   it('only observes live avatars and cleans up a Strict Mode remount', () => {
     const clock = manualClock()
     const watched = new Set<Element>()
+
     vi.stubGlobal(
       'IntersectionObserver',
       class {
         element?: Element
+
         observe(element: Element) {
           this.element = element
           watched.add(element)
         }
+
         disconnect() {
-          if (this.element) watched.delete(this.element)
+          if (this.element) {
+            watched.delete(this.element)
+          }
         }
       },
     )
+
     const bot = createRef<BloubBotRef>()
     const root = createRoot(document.createElement('div'))
+
     function update(frozenAt?: number) {
       flushSync(() =>
         root.render(
@@ -409,6 +461,7 @@ describe('BloubBot React', () => {
         ),
       )
     }
+
     try {
       update(1)
       const svg = bot.current!.svg
@@ -426,6 +479,7 @@ describe('BloubBot React', () => {
       root.unmount()
       vi.unstubAllGlobals()
     }
+
     expect(watched.size).toBe(0)
     expect(clock.running).toBe(false)
     expect(bot.current).toBeNull()

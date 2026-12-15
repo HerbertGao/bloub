@@ -1,20 +1,21 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { HALF_VIEWBOX } from '../core/geometry.js'
-import { warpRadii, type PlushTransition, type TransitionFrame } from './transition.js'
+import { warpRadii } from './transition.js'
+import type { PlushTransition, TransitionFrame } from './transition.js'
 import { VIEWBOX_SIZE, createWarp } from './warp.js'
 
-export interface PlushBodyView {
+interface PlushBodyView {
   url: string | null
   radii: readonly number[]
 }
 
-export interface BodyChange {
+interface BodyChange {
   before: PlushBodyView
   after: PlushBodyView
   startTime: number
 }
 
-export interface PlushBodyProps {
+interface PlushBodyProps {
   change: BodyChange
   transition: PlushTransition
   frame: TransitionFrame
@@ -37,12 +38,19 @@ function image(url: string | null, mask?: string) {
   )
 }
 
-export default function PlushBody(props: PlushBodyProps) {
+function PlushBody(props: PlushBodyProps) {
   const { change, transition, frame } = props
+
   if (frame.body === 'both') {
-    if (transition === 'warp') return <WarpCanvas key={change.startTime} {...props} />
-    if (transition === 'dissolve') return <Dissolve change={change} blend={frame.blend} />
+    if (transition === 'warp') {
+      return <WarpCanvas key={change.startTime} {...props} />
+    }
+
+    if (transition === 'dissolve') {
+      return <Dissolve change={change} blend={frame.blend} />
+    }
   }
+
   return image(frame.body === 'before' ? change.before.url : change.after.url)
 }
 
@@ -53,23 +61,39 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
   const [warp, setWarp] = useState<ReturnType<typeof createWarp>>(null)
   const side = Math.round((size ?? VIEWBOX_SIZE) * (globalThis.devicePixelRatio || 1))
   const { before, after, startTime } = change
+
   useLayoutEffect(() => {
-    if (!before.url || !after.url) return
+    if (!before.url || !after.url) {
+      return
+    }
+
     const gl = (renderer.current ??= createWarp(canvas.current!))
-    if (!gl) return
+
+    if (!gl) {
+      return
+    }
+
     connected.current = true
+
     let active = true
+
     void gl.loadBodies(before.url, after.url).then(
       () => {
-        if (active) setWarp(gl)
+        if (active) {
+          setWarp(gl)
+        }
       },
       () => {
-        if (active) setWarp(null)
+        if (active) {
+          setWarp(null)
+        }
       },
     )
+
     return () => {
       active = false
       connected.current = false
+
       // Strict Mode immediately reconnects effects on the same canvas. Losing its
       // context is irreversible, so dispose only after the last cleanup.
       queueMicrotask(() => {
@@ -82,7 +106,10 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
   }, [before.url, after.url])
 
   useLayoutEffect(() => {
-    if (!warp) return
+    if (!warp) {
+      return
+    }
+
     const radii = warpRadii(before.radii, after.radii, clock() - startTime)
     warp.draw(before.radii, after.radii, radii, frame.blend)
   })
@@ -94,13 +121,19 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
         y={-HALF_VIEWBOX}
         width={VIEWBOX_SIZE}
         height={VIEWBOX_SIZE}
-        style={{ display: warp ? 'inline' : 'none' }}
+        style={{
+          display: warp ? 'inline' : 'none',
+        }}
       >
         <canvas
           ref={canvas}
           width={side}
           height={side}
-          style={{ width: '100%', height: '100%', display: 'block' }}
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'block',
+          }}
         />
       </foreignObject>
       {!warp && image(after.url)}
@@ -110,54 +143,63 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
 
 const BAND = 0.12
 
-/** Use a fixed noise field and animate its threshold to reveal the new body. */
+// Use a fixed noise field and animate its threshold to reveal the new body.
 function Dissolve(props: { change: BodyChange; blend: number }) {
   const uid = useId()
-  const threshold = (inverse: boolean) => {
+
+  function threshold(inverse: boolean) {
     const k = props.blend
 
     const slope = -1 / (0.4 * BAND)
     const origin = (k * (1 + BAND) + 0.75) / BAND
+
     return inverse ? { slope: -slope, origin: 1 - origin } : { slope, origin }
   }
-  const filter = (id: string, inverse: boolean) => (
-    <filter
-      id={id}
-      filterUnits="userSpaceOnUse"
-      primitiveUnits="userSpaceOnUse"
-      x={-HALF_VIEWBOX}
-      y={-HALF_VIEWBOX}
-      width={VIEWBOX_SIZE}
-      height={VIEWBOX_SIZE}
-      colorInterpolationFilters="sRGB"
-    >
-      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves={4} seed={7} />
-      <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1" />
-      <feComponentTransfer>
-        <feFuncR type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
-        <feFuncG type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
-        <feFuncB type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
-      </feComponentTransfer>
-    </filter>
-  )
-  const mask = (id: string, filterId: string) => (
-    <mask
-      id={id}
-      maskUnits="userSpaceOnUse"
-      x={-HALF_VIEWBOX}
-      y={-HALF_VIEWBOX}
-      width={VIEWBOX_SIZE}
-      height={VIEWBOX_SIZE}
-    >
-      <rect
+
+  function filter(id: string, inverse: boolean) {
+    return (
+      <filter
+        id={id}
+        filterUnits="userSpaceOnUse"
+        primitiveUnits="userSpaceOnUse"
         x={-HALF_VIEWBOX}
         y={-HALF_VIEWBOX}
         width={VIEWBOX_SIZE}
         height={VIEWBOX_SIZE}
-        filter={`url(#${filterId})`}
-      />
-    </mask>
-  )
+        colorInterpolationFilters="sRGB"
+      >
+        <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves={4} seed={7} />
+        <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1" />
+        <feComponentTransfer>
+          <feFuncR type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
+          <feFuncG type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
+          <feFuncB type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
+        </feComponentTransfer>
+      </filter>
+    )
+  }
+
+  function mask(id: string, filterId: string) {
+    return (
+      <mask
+        id={id}
+        maskUnits="userSpaceOnUse"
+        x={-HALF_VIEWBOX}
+        y={-HALF_VIEWBOX}
+        width={VIEWBOX_SIZE}
+        height={VIEWBOX_SIZE}
+      >
+        <rect
+          x={-HALF_VIEWBOX}
+          y={-HALF_VIEWBOX}
+          width={VIEWBOX_SIZE}
+          height={VIEWBOX_SIZE}
+          filter={`url(#${filterId})`}
+        />
+      </mask>
+    )
+  }
+
   return (
     <>
       <defs>
@@ -171,3 +213,6 @@ function Dissolve(props: { change: BodyChange; blend: number }) {
     </>
   )
 }
+
+export { PlushBody }
+export type { PlushBodyView, BodyChange, PlushBodyProps }

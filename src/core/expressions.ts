@@ -1,8 +1,10 @@
-import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE, type HeadGaze } from './face.js'
+import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE } from './face.js'
+import type { HeadGaze } from './face.js'
 import { lerp } from './math.js'
 import type { EyeCfg } from './states.js'
 
-export type ExpressionId =
+/** Name of a built-in expression preset. */
+type ExpressionId =
   | 'neutral'
   | 'attentive'
   | 'surprised'
@@ -20,21 +22,33 @@ export type ExpressionId =
   | 'unimpressed'
   | 'sleepy'
 
-export interface BotExpression {
+/** Head orientation, eye spacing and eye shapes for a resting face. */
+interface BotExpression {
+  /** Identifier used for expression lookup and eye placement. */
   id: ExpressionId
+  /** Resting head orientation in degrees. */
   gaze: HeadGaze
+  /** Half the angular separation between the eyes, in degrees. */
   split: number
+  /** Left and right eye settings before projection. */
   eyes: [EyeCfg, EyeCfg]
 }
 
-const eye = (w: number, h: number, tilt = 0, open = 1): EyeCfg => ({ w, h, tilt, open })
+function eye(w: number, h: number, tilt = 0, open = 1): EyeCfg {
+  return {
+    w,
+    h,
+    tilt,
+    open,
+  }
+}
 
-const pair = (w: number, h: number, tilt = 0, open = 1): [EyeCfg, EyeCfg] => [
-  eye(w, h, tilt, open),
-  eye(w, h, -tilt, open),
-]
+function pair(w: number, h: number, tilt = 0, open = 1): [EyeCfg, EyeCfg] {
+  return [eye(w, h, tilt, open), eye(w, h, -tilt, open)]
+}
 
-export const EXPRESSIONS: BotExpression[] = [
+/** Built-in faces available to both avatar components. */
+const EXPRESSIONS: BotExpression[] = [
   {
     id: 'neutral',
     gaze: { ...REST_GAZE },
@@ -43,107 +57,173 @@ export const EXPRESSIONS: BotExpression[] = [
   },
   {
     id: 'attentive',
-    gaze: { yaw: 4, pitch: 5, roll: -4 },
+    gaze: {
+      yaw: 4,
+      pitch: 5,
+      roll: -4,
+    },
     split: 16,
     eyes: pair(0.21, 0.44),
   },
   {
     id: 'surprised',
-    gaze: { yaw: 3, pitch: -3, roll: 0 },
+    gaze: {
+      yaw: 3,
+      pitch: -3,
+      roll: 0,
+    },
     split: 19,
     eyes: pair(0.45, 0.47),
   },
   {
     id: 'excited',
-    gaze: { yaw: 6, pitch: -14, roll: 0 },
+    gaze: {
+      yaw: 6,
+      pitch: -14,
+      roll: 0,
+    },
     split: 19.5,
     eyes: pair(0.4, 0.56, -10),
   },
   {
     id: 'happy',
-    gaze: { yaw: 5, pitch: 9, roll: 0 },
+    gaze: {
+      yaw: 5,
+      pitch: 9,
+      roll: 0,
+    },
     split: 17,
     eyes: pair(0.27, 0.17, 14),
   },
   {
     id: 'laughing',
-    gaze: { yaw: 4, pitch: 14, roll: 0 },
+    gaze: {
+      yaw: 4,
+      pitch: 14,
+      roll: 0,
+    },
     split: 18,
     eyes: pair(0.34, 0.13, 20),
   },
   {
     id: 'angry',
-    gaze: { yaw: 3, pitch: 7, roll: 0 },
+    gaze: {
+      yaw: 3,
+      pitch: 7,
+      roll: 0,
+    },
     split: 17,
     eyes: pair(0.34, 0.15, 30),
   },
   {
     id: 'sad',
-    gaze: { yaw: 3, pitch: -13, roll: 0 },
+    gaze: {
+      yaw: 3,
+      pitch: -13,
+      roll: 0,
+    },
     split: 16,
     eyes: pair(0.22, 0.4, -28),
   },
   {
     id: 'scared',
-    gaze: { yaw: 2, pitch: -20, roll: 0 },
+    gaze: {
+      yaw: 2,
+      pitch: -20,
+      roll: 0,
+    },
     split: 20.5,
     eyes: pair(0.4, 0.6),
   },
   {
     id: 'wary',
-    gaze: { yaw: 12, pitch: 6, roll: -6 },
+    gaze: {
+      yaw: 12,
+      pitch: 6,
+      roll: -6,
+    },
     split: 16,
     eyes: [eye(0.21, 0.4), eye(0.22, 0.15)],
   },
   {
     id: 'confused',
-    gaze: { yaw: -14, pitch: 3, roll: 8 },
+    gaze: {
+      yaw: -14,
+      pitch: 3,
+      roll: 8,
+    },
     split: 16.5,
     eyes: [eye(0.2, 0.44, -18), eye(0.28, 0.17, 14)],
   },
   {
     id: 'curious',
-    gaze: { yaw: 16, pitch: -9, roll: -15 },
+    gaze: {
+      yaw: 16,
+      pitch: -9,
+      roll: -15,
+    },
     split: 16.5,
     eyes: [eye(0.24, 0.46, -8), eye(0.2, 0.38, -8)],
   },
   {
     id: 'proud',
-    gaze: { yaw: 5, pitch: 17, roll: 0 },
+    gaze: {
+      yaw: 5,
+      pitch: 17,
+      roll: 0,
+    },
     split: 17,
     eyes: pair(0.3, 0.15, 18),
   },
   {
     id: 'shy',
-    gaze: { yaw: -19, pitch: -14, roll: -7 },
+    gaze: {
+      yaw: -19,
+      pitch: -14,
+      roll: -7,
+    },
     split: 14,
     eyes: pair(0.17, 0.3),
   },
   {
     id: 'unimpressed',
-    gaze: { yaw: -22, pitch: 2, roll: 0 },
+    gaze: {
+      yaw: -22,
+      pitch: 2,
+      roll: 0,
+    },
     split: 16,
     eyes: pair(0.3, 0.12),
   },
   {
     id: 'sleepy',
-    gaze: { yaw: 6, pitch: -9, roll: -3 },
+    gaze: {
+      yaw: 6,
+      pitch: -9,
+      roll: -3,
+    },
     split: 16,
     eyes: pair(0.2, 0.42, 0, 0.42),
   },
 ]
 
-export const EXPRESSION_BY_ID = new Map<string, BotExpression>(EXPRESSIONS.map((e) => [e.id, e]))
-export const DEFAULT_EXPRESSION = 'neutral'
+/** Look up a face by its expression ID. */
+const EXPRESSION_BY_ID = new Map<string, BotExpression>(EXPRESSIONS.map((e) => [e.id, e]))
 
-const lerpEyeCfg = (a: EyeCfg, b: EyeCfg, t: number): EyeCfg => ({
-  w: lerp(a.w, b.w, t),
-  h: lerp(a.h, b.h, t),
-  tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
-  open: lerp(a.open, b.open, t),
-})
+/** Default expression when no other face is supplied. */
+const DEFAULT_EXPRESSION = 'neutral'
 
-export function blendExpression(a: BotExpression, b: BotExpression, t: number): BotExpression {
+function lerpEyeCfg(a: EyeCfg, b: EyeCfg, t: number): EyeCfg {
+  return {
+    w: lerp(a.w, b.w, t),
+    h: lerp(a.h, b.h, t),
+    tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
+    open: lerp(a.open, b.open, t),
+  }
+}
+
+/** Blend the face geometry from `a` at 0 to `b` at 1. The result uses the ID of `b`. */
+function blendExpression(a: BotExpression, b: BotExpression, t: number): BotExpression {
   return {
     id: b.id,
     gaze: {
@@ -155,3 +235,6 @@ export function blendExpression(a: BotExpression, b: BotExpression, t: number): 
     eyes: [lerpEyeCfg(a.eyes[0], b.eyes[0], t), lerpEyeCfg(a.eyes[1], b.eyes[1], t)],
   }
 }
+
+export { EXPRESSIONS, EXPRESSION_BY_ID, DEFAULT_EXPRESSION, blendExpression }
+export type { ExpressionId, BotExpression }

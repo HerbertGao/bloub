@@ -14,9 +14,9 @@ import {
   nextCycleId,
   parseCycles,
   totalDuration,
-  type Cycle,
   uniqueName,
 } from './cycles'
+import type { Cycle } from './cycles'
 import { SEQUENCE, STATES, STATE_BY_ID } from './states'
 
 describe('default cycle', () => {
@@ -38,11 +38,13 @@ describe('default cycle', () => {
 
   it('assigns a unique ID to a new cycle', () => {
     const reference = defaultCycle()
+
     const firstCycle: Cycle = {
       id: nextCycleId([reference]),
       name: uniqueName('My cycle', [reference]),
       blocks: [],
     }
+
     const secondCycle: Cycle = {
       id: nextCycleId([reference, firstCycle]),
       name: uniqueName('My cycle', [reference, firstCycle]),
@@ -144,7 +146,7 @@ describe('saved cycles', () => {
     expect(parseCycles(raw)[0]!.blocks.map((b) => b.duration)).toEqual([MIN_BLOCK, MAX_BLOCK])
   })
 
-  it('drops empty, unnamed and duplicate cycles', () => {
+  it('drops cycles with no blocks, a missing name or a duplicate ID', () => {
     expect(parseCycles('[{"id":"c1","name":"A","blocks":[]}]')).toEqual([])
     expect(parseCycles('[{"id":"c1","blocks":[{"state":"idle","duration":2}]}]')).toEqual([])
     const duplicate =
@@ -156,7 +158,8 @@ describe('saved cycles', () => {
   it('drops unknown fields', () => {
     const raw =
       '[{"id":"default","name":"My cycle","locked":true,"secret":1,' +
-      '"blocks":[{"state":"idle","duration":2,"vitesse":3}]}]'
+      '"blocks":[{"state":"idle","duration":2,"speed":3}]}]'
+
     const cycle = parseCycles(raw)[0]!
     expect(Object.keys(cycle).sort()).toEqual(['blocks', 'id', 'name'])
     expect(Object.keys(cycle.blocks[0]!).sort()).toEqual(['duration', 'state'])
@@ -164,7 +167,13 @@ describe('saved cycles', () => {
 
   it('limits the number of blocks', () => {
     const blocks = Array.from({ length: 200_000 }, () => ({ state: 'idle', duration: 10 }))
-    const raw = JSON.stringify([{ id: 'c1', name: 'A', blocks: blocks }])
+    const raw = JSON.stringify([
+      {
+        id: 'c1',
+        name: 'A',
+        blocks: blocks,
+      },
+    ])
     expect(parseCycles(raw)[0]!.blocks).toHaveLength(MAX_BLOCKS)
   })
 

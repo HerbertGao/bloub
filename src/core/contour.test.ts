@@ -20,7 +20,7 @@ describe('radiusAtAngle', () => {
   it('wraps multiple full turns in either direction', () => {
     for (const base of [-30, -12.5, 7.3]) {
       for (const turns of [-3, -1, 1, 5]) {
-        expect(radiusAtAngle(TRIANGLE, base), `base=${base} tours=${turns}`).toBeCloseTo(
+        expect(radiusAtAngle(TRIANGLE, base), `base=${base} turns=${turns}`).toBeCloseTo(
           radiusAtAngle(TRIANGLE, base + turns * TAU),
           10,
         )
@@ -39,6 +39,7 @@ describe('shape profiles', () => {
   it('use identical sampling and finite positive radii', () => {
     for (const bodyShape of SHAPES) {
       expect(bodyShape.radii, bodyShape.id).toHaveLength(PROFILE_SAMPLES)
+
       for (const [i, r] of bodyShape.radii.entries()) {
         expect(Number.isFinite(r), `${bodyShape.id}[${i}] = ${r}`).toBe(true)
         expect(r, `${bodyShape.id}[${i}]`).toBeGreaterThan(0)

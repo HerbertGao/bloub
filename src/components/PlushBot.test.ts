@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import PlushBot from './PlushBot'
+import { PlushBot } from './PlushBot'
 import { PLUSH_STATES } from '../plush/catalogue'
 
 function body(host: HTMLElement) {
@@ -12,7 +12,9 @@ function body(host: HTMLElement) {
   const attrs = ['href', 'x', 'y', 'width', 'height', 'transform', 'opacity'].map((a) =>
     image!.getAttribute(a),
   )
+
   const group = image!.parentElement!
+
   return JSON.stringify([attrs, group.getAttribute('opacity'), group.getAttribute('transform')])
 }
 
@@ -21,17 +23,29 @@ describe('plush body', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
+
     try {
-      flushSync(() => root.render(createElement(PlushBot, { character: 'nexo', size: 96, frozenAt: 0 })))
+      flushSync(() =>
+        root.render(
+          createElement(PlushBot, {
+            character: 'nexo',
+            size: 96,
+            frozenAt: 0,
+          }),
+        ),
+      )
       const reference = body(host)
       const measurements: string[] = []
 
-      const eyes = () =>
-        [...host.querySelectorAll('svg image')]
+      function eyes() {
+        return [...host.querySelectorAll('svg image')]
           .slice(1)
           .map((i) => i.closest('g[transform]')?.outerHTML ?? i.outerHTML)
           .join()
+      }
+
       const eyeFrames = new Set<string>()
+
       for (const e of [undefined, 'happy', 'unimpressed'] as const) {
         for (const s of PLUSH_STATES) {
           for (const time of [0.05, 0.2, 0.7, 1.9, 3.3]) {
@@ -51,9 +65,12 @@ describe('plush body', () => {
           }
         }
       }
+
       expect(eyeFrames.size).toBeGreaterThan(10)
-      for (const r of measurements)
+
+      for (const r of measurements) {
         expect(r.slice(r.indexOf(' [') + 1), r.slice(0, r.indexOf(' ['))).toBe(reference)
+      }
     } finally {
       root.unmount()
       host.remove()
@@ -64,6 +81,7 @@ describe('plush body', () => {
 function eyesHidden(host: HTMLElement) {
   const eyePads = [...host.querySelectorAll('svg svg image')]
   expect(eyePads.length, 'eye pads').toBeGreaterThan(0)
+
   return eyePads.every((i) => i.closest('[visibility="hidden"]') !== null)
 }
 
@@ -74,8 +92,16 @@ describe('plush loading', () => {
 
     const root = createRoot(host)
     flushSync(() =>
-      root.render(createElement(PlushBot, { shape: 'circle', color: '#3b93f0', size: 96, frozenAt: 0 })),
+      root.render(
+        createElement(PlushBot, {
+          shape: 'circle',
+          color: '#3b93f0',
+          size: 96,
+          frozenAt: 0,
+        }),
+      ),
     )
+
     try {
       expect(host.querySelector('svg image[width="316"]'), 'body still loading').toBeNull()
       expect(eyesHidden(host)).toBe(true)
@@ -90,7 +116,16 @@ describe('plush loading', () => {
     document.body.appendChild(host)
 
     const root = createRoot(host)
-    flushSync(() => root.render(createElement(PlushBot, { character: 'nexo', size: 96, frozenAt: 0 })))
+    flushSync(() =>
+      root.render(
+        createElement(PlushBot, {
+          character: 'nexo',
+          size: 96,
+          frozenAt: 0,
+        }),
+      ),
+    )
+
     try {
       expect(host.querySelector('svg image[width="316"]'), 'body').toBeTruthy()
       expect(eyesHidden(host)).toBe(false)

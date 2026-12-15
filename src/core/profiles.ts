@@ -1,7 +1,9 @@
-/** Measured radii at equal angles, clockwise from the positive x axis. Keep their original precision. */
-export const PROFILE_SAMPLES = 64
+type ProfileName = keyof typeof PROFILES
 
-export const PROFILES = {
+// Measured radii at equal angles, clockwise from the positive x axis. Keep their original precision.
+const PROFILE_SAMPLES = 64
+
+const PROFILES = {
   egg: [
     0.8369, 0.8424, 0.8497, 0.8585, 0.8674, 0.8775, 0.8878, 0.8983, 0.9089, 0.9185, 0.9288, 0.9374, 0.9445,
     0.9504, 0.9543, 0.9559, 0.9555, 0.9519, 0.9466, 0.9389, 0.9302, 0.9193, 0.9085, 0.8969, 0.8852, 0.8734,
@@ -25,4 +27,5 @@ export const PROFILES = {
   ],
 } as const
 
-export type ProfileName = keyof typeof PROFILES
+export { PROFILE_SAMPLES, PROFILES }
+export type { ProfileName }
