@@ -1,231 +1,165 @@
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const rootPackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const temporary = mkdtempSync(join(tmpdir(), 'bloub-package-'))
-const reactVersion = process.env.BLOUB_REACT_VERSION ?? rootPackage.devDependencies.react
+const root = resolve(import.meta.dirname, '..')
+const consumer = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
 
-function run(command, args, cwd) {
-  execFileSync(command, args, { cwd, stdio: 'inherit' })
+function installedVersion(name) {
+  return JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version
+}
+
+function run(command, ...args) {
+  execFileSync(command, args, {
+    cwd: consumer,
+    stdio: 'inherit',
+  })
+}
+
+function pack() {
+  const output = execFileSync('npm', ['pack', '--json', '--pack-destination', consumer], {
+    cwd: root,
+  })
+  const [packed] = Object.values(JSON.parse(output))
+  const paths = packed.files.map((file) => file.path)
+  for (const name of ['LICENSE', 'README.md', 'package.json']) {
+    assert(paths.includes(name), `Missing ${name}`)
+  }
+  for (const path of paths) {
+    assert(
+      !path.endsWith('.map') && !/^(src|playground|dist\/playground)\//.test(path),
+      `Unexpected ${path}`,
+    )
+  }
+  return packed
+}
+
+function install(filename) {
+  const react = process.env.BLOUB_REACT_VERSION ?? installedVersion('react')
+  const tools = [
+    '@types/node',
+    '@types/react',
+    '@types/react-dom',
+    '@vitejs/plugin-react',
+    'typescript',
+    'vite',
+  ]
+  const manifest = {
+    private: true,
+    type: 'module',
+    dependencies: {
+      '@meowsora/bloub': `file:./${filename}`,
+      react,
+      'react-dom': react,
+    },
+    devDependencies: Object.fromEntries(tools.map((name) => [name, installedVersion(name)])),
+  }
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest))
+  run('pnpm', 'install', '--ignore-scripts')
+}
+
+function prepareTests() {
+  cpSync(join(root, 'tests'), join(consumer, 'src'), {
+    recursive: true,
+  })
+  const compilerOptions = {
+    strict: true,
+    noEmit: true,
+    module: 'Preserve',
+    jsx: 'react-jsx',
+    types: ['node', 'vite/client'],
+  }
+  writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions }))
+  writeFileSync(
+    join(consumer, 'vite.config.ts'),
+    `import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+const config = defineConfig({
+  plugins: [react()],
+})
+
+export default config
+`,
+  )
+
+  const samples = {
+    react: ['', '<div />'],
+    flat: [
+      "import { BloubBot, defaultCycle } from '@meowsora/bloub'",
+      '<BloubBot cycle={defaultCycle().blocks} playing />',
+    ],
+    plush: [
+      "import { PlushBot } from '@meowsora/bloub/plush'",
+      '<PlushBot character="nexo" state="thinking" />',
+    ],
+  }
+  for (const [name, [imports, element]] of Object.entries(samples)) {
+    writeFileSync(
+      join(consumer, 'src', `${name}.tsx`),
+      `import { createRoot } from 'react-dom/client'
+${imports}
+
+createRoot(document.getElementById('app')!).render(${element})
+`,
+    )
+  }
+}
+
+function build(name) {
+  const html = `<div id="app"></div><script type="module" src="/src/${name}.tsx"></script>`
+  writeFileSync(join(consumer, 'index.html'), html)
+  run('pnpm', 'exec', 'vite', 'build', '--logLevel', 'warn')
+  const assets = join(consumer, 'dist/assets')
+  const files = readdirSync(assets)
+  const scripts = files
+    .filter((file) => file.endsWith('.js'))
+    .map((file) => readFileSync(join(assets, file)))
+  const bytes = scripts.reduce((total, code) => total + gzipSync(code).length, 0)
+  const images = files.filter((file) => file.endsWith('.webp'))
+  return { bytes, images, scripts }
 }
 
 try {
-  const output = JSON.parse(
-    execFileSync('npm', ['pack', '--json', '--pack-destination', temporary], {
-      cwd: root,
-      encoding: 'utf8',
-    }),
-  )
-  // npm versions differ on whether the result is an array or a keyed object.
-  const packed = Array.isArray(output) ? output[0] : Object.values(output)[0]
-  if (!packed?.files) throw new Error(`Unexpected npm pack output: ${JSON.stringify(output).slice(0, 200)}`)
-  const packedPaths = packed.files.map((file) => file.path)
-  const forbidden = packedPaths.filter(
-    (path) => path.endsWith('.map') || path.startsWith('src/') || path.startsWith('playground/'),
-  )
-  if (forbidden.length) throw new Error(`Forbidden package files: ${forbidden.join(', ')}`)
+  const packed = pack()
+  install(packed.filename)
+  prepareTests()
+  run('pnpm', 'exec', 'tsc')
+  run('node', 'src/package-runtime.ts')
 
-  for (const required of [
-    'LICENSE',
-    'README.md',
-    'package.json',
-    'dist/package/index.js',
-    'dist/package/server.js',
-    'dist/package/types/index.d.ts',
-    'dist/package/plush.js',
-    'dist/package/plush-server.js',
-    'dist/package/types/plush/index.d.ts',
-    'dist/package/assets/ball.webp',
-  ]) {
-    if (!packedPaths.includes(required)) throw new Error(`Missing package file: ${required}`)
+  const baseline = build('react')
+  const flat = build('flat')
+  assert.equal(flat.images.length, 0, 'Flat entry pulls in images')
+  for (const code of flat.scripts) {
+    assert(!/\.webp|plush|data:image/i.test(code.toString()), 'Flat entry pulls in plush code or images')
   }
+  const addedBytes = flat.bytes - baseline.bytes
+  assert(addedBytes <= 40_000, `Flat entry adds ${addedBytes} gzip bytes`)
 
-  // Verify that the archive contains every URL emitted by the plush entry.
-  const plushCode = readFileSync(join(root, 'dist/package/plush.js'), 'utf8')
-  const referenced = [...plushCode.matchAll(/new URL\("\.\/(assets\/[^"]+)"/g)].map(
-    (m) => `dist/package/${m[1]}`,
-  )
-  const expected = readdirSync(join(root, 'src/plush/assets')).filter((name) => name.endsWith('.webp'))
-  if (expected.some((name) => !referenced.includes(`dist/package/assets/${name}`))) {
-    throw new Error('Missing WebP reference in plush.js')
+  const plush = build('plush')
+  const originals = readdirSync(join(root, 'src/plush/assets')).filter((name) => name.endsWith('.webp'))
+  assert.equal(plush.images.length, originals.length, 'Unexpected number of WebP assets')
+  for (const file of originals) {
+    const prefix = file.slice(0, -5) + '-'
+    assert(
+      packed.files.some(({ path }) => path === `dist/package/assets/${file}`),
+      `Missing packaged ${file}`,
+    )
+    assert(
+      plush.images.some((image) => image.startsWith(prefix)),
+      `Consumer build omitted ${file}`,
+    )
   }
-  const unpacked = referenced.filter((path) => !packedPaths.includes(path))
-  if (unpacked.length) throw new Error(`Images referenced but not packed: ${unpacked.join(', ')}`)
-  if (/data:image/.test(plushCode)) throw new Error('plush.js inlines an image')
-
-  // Importing only BloubBot should never pull in plush code or assets.
-  const mainFiles = ['dist/package/index.js', 'dist/package/server.js']
-  for (const file of mainFiles) {
-    const code = readFileSync(join(root, file), 'utf8')
-    const imports = [...code.matchAll(/from ?"(\.\/[^"]+)"/g)].map((m) => join(dirname(file), m[1]))
-    for (const path of [file, ...imports]) {
-      const text = readFileSync(join(root, path), 'utf8')
-      if (/\.webp|PlushBot|plush/i.test(text))
-        throw new Error(`${path} pulls plush code into the main entry`)
-    }
-  }
-
-  const consumer = join(temporary, 'consumer')
-  const source = join(consumer, 'src')
-  mkdirSync(source, { recursive: true })
-  const tarball = join(temporary, packed.filename)
-
-  writeFileSync(
-    join(consumer, 'package.json'),
-    JSON.stringify(
-      {
-        private: true,
-        type: 'module',
-        dependencies: {
-          '@meowsora/bloub': `file:${tarball}`,
-          react: reactVersion,
-          'react-dom': reactVersion,
-        },
-        devDependencies: {
-          '@types/node': rootPackage.devDependencies['@types/node'],
-          typescript: rootPackage.devDependencies.typescript,
-          vite: rootPackage.devDependencies.vite,
-          '@vitejs/plugin-react': rootPackage.devDependencies['@vitejs/plugin-react'],
-          '@types/react': rootPackage.devDependencies['@types/react'],
-          '@types/react-dom': rootPackage.devDependencies['@types/react-dom'],
-        },
-      },
-      null,
-      2,
-    ),
-  )
-  writeFileSync(
-    join(consumer, 'tsconfig.json'),
-    JSON.stringify(
-      {
-        compilerOptions: {
-          strict: true,
-          target: 'ES2022',
-          lib: ['ESNext', 'DOM', 'DOM.Iterable'],
-          module: 'ESNext',
-          moduleResolution: 'Bundler',
-          jsx: 'react-jsx',
-          noEmit: true,
-          types: ['node', 'vite/client'],
-        },
-        include: ['src', 'vite.config.ts'],
-      },
-      null,
-      2,
-    ),
-  )
-  writeFileSync(
-    join(consumer, 'vite.config.ts'),
-    "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [react()] })\n",
-  )
-  writeFileSync(
-    join(consumer, 'index.html'),
-    '<!doctype html><html><body><div id="app"></div><script type="module" src="/src/main.tsx"></script></body></html>\n',
-  )
-  writeFileSync(
-    join(source, 'main.tsx'),
-    `import { createRef } from 'react'
-import { createRoot } from 'react-dom/client'
-import { BloubBot, defaultCycle, type BloubBotRef } from '@meowsora/bloub'
-
-const bot = createRef<BloubBotRef>()
-createRoot(document.getElementById('app')!).render(
-  <BloubBot ref={bot} cycle={defaultCycle().blocks} playing />
-)
-export const controller = () => bot.current
-`,
-  )
-
-  run('pnpm', ['install', '--ignore-scripts'], consumer)
-  run('pnpm', ['exec', 'tsc', '--noEmit'], consumer)
-  run('pnpm', ['exec', 'vite', 'build'], consumer)
-  run(
-    'node',
-    [
-      '--input-type=module',
-      '--eval',
-      "import { BloubBot, BotEngine, defaultCycle } from '@meowsora/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)",
-    ],
-    consumer,
-  )
-
-  function gzipSize(folder) {
-    const assets = join(consumer, folder, 'assets')
-    return readdirSync(assets)
-      .filter((name) => name.endsWith('.js'))
-      .reduce((total, name) => total + gzipSync(readFileSync(join(assets, name))).length, 0)
-  }
-  // Measure what installing the avatar adds to an existing React application.
-  const browserBytes = gzipSize('dist')
-  writeFileSync(
-    join(source, 'main.tsx'),
-    `import { createRoot } from 'react-dom/client'
-createRoot(document.getElementById('app')!).render(<div />)
-`,
-  )
-  run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-react'], consumer)
-  const addedBytes = browserBytes - gzipSize('dist-react')
-  if (addedBytes > 40_000) {
-    throw new Error(`Avatar JavaScript is too large: ${addedBytes} gzip bytes`)
-  }
-
-  // Check asset emission in a real Vite consumer.
-  writeFileSync(
-    join(source, 'main.tsx'),
-    `import { createRoot } from 'react-dom/client'
-import { PlushBot } from '@meowsora/bloub/plush'
-
-createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" state="thinking" />)
-`,
-  )
-  run('pnpm', ['exec', 'tsc', '--noEmit'], consumer)
-  run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-plush'], consumer)
-  const plushAssets = readdirSync(join(consumer, 'dist-plush', 'assets'))
-  for (const image of ['nexo-body', 'nexo-eye0', 'ball']) {
-    if (!plushAssets.some((name) => name.startsWith(image) && name.endsWith('.webp'))) {
-      throw new Error(`The consumer build did not emit ${image}.webp`)
-    }
-  }
-  run(
-    'node',
-    [
-      '--input-type=module',
-      '--eval',
-      "import { PlushBot, PLUSH_CHARACTERS } from '@meowsora/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)",
-    ],
-    consumer,
-  )
-
-  run(
-    'node',
-    [
-      '--input-type=module',
-      '--eval',
-      `
-    import { createElement } from 'react'
-    import { renderToString } from 'react-dom/server'
-    import { BloubBot } from '@meowsora/bloub'
-    import { PlushBot } from '@meowsora/bloub/plush'
-    for (const Component of [BloubBot, PlushBot]) {
-      const html = renderToString(createElement(Component, { frozenAt: 1, character: 'nexo' }))
-      if (html.includes('file://')) throw new Error('Local file URL in server markup')
-      if (!html.includes('<svg') || !html.includes('role="img"')) throw new Error('Missing server avatar')
-    }
-    const plush = renderToString(createElement(PlushBot, { character: 'nexo', assetBase: '/images/' }))
-    if (!plush.includes('/images/nexo-body.webp')) throw new Error('Missing public plush URL')
-  `,
-    ],
-    consumer,
-  )
 
   console.log(
-    `bloub tarball with React@${reactVersion}: ${packed.size} bytes, ${packed.entryCount} files; consumer JS: ${browserBytes} gzip bytes (${addedBytes} for the avatar)`,
+    `bloub tarball: ${packed.size} bytes, ${packed.entryCount} files, ${plush.images.length} WebP images, flat entry adds ${addedBytes} gzip bytes`,
   )
 } finally {
-  rmSync(temporary, { recursive: true, force: true })
+  rmSync(consumer, {
+    recursive: true,
+    force: true,
+  })
 }
