@@ -731,6 +731,40 @@ describe('playback and fixed frames', () => {
     }
   })
 
+  it('turns forward into pointer tracking without first spinning backwards', () => {
+    const p = player({ follow: true })
+
+    try {
+      vi.spyOn(p.ref.current!.svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
+      const start = p.frame().eyes[0]!.coefficients[4]
+      p.advance(3, 1000 / 60)
+      expect(p.frame().eyes[0]?.coefficients[4]).toBeGreaterThan(start)
+
+      p.advance(64, 1000 / 60)
+      expect(p.frame().eyes).toHaveLength(2)
+      expect(p.frame().eyes[0]!.coefficients[4]).toBeLessThan(0)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('resumes tracking during release without snapping back to the resting pose', () => {
+    const p = player({ follow: true })
+
+    try {
+      vi.spyOn(p.ref.current!.svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
+      p.advance(70)
+      p.update({ follow: false })
+      p.advance(1)
+      const x = p.frame().eyes[0]!.coefficients[4]
+      p.update({ follow: true })
+      p.advance(1)
+      expect(Math.abs(p.frame().eyes[0]!.coefficients[4] - x)).toBeLessThan(12)
+    } finally {
+      p.dispose()
+    }
+  })
+
   it('blends from the pointer back to a scripted gaze', () => {
     const gaze = () => ({ yaw: 40, pitch: 0, mix: 1, spin: 0, wander: 0 })
     const p = player({ follow: true, gaze })
