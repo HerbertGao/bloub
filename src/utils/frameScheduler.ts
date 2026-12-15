@@ -19,8 +19,7 @@ const FRAME_EPSILON = 1e-6
 // One animation loop per frame rate. Each avatar retains its own clock and phase.
 const cadences = new Map<number, Cadence>()
 
-function getCadence(fps: number): Cadence {
-  const key = fps > 0 ? fps : 0
+function getCadence(key: number): Cadence {
   let cadence = cadences.get(key)
 
   if (!cadence) {
@@ -97,22 +96,16 @@ function stop(cadence: Cadence) {
   } else if (typeof cancelAnimationFrame !== 'undefined') {
     cancelAnimationFrame(cadence.raf)
   }
-
-  cadence.raf = 0
-  cadence.sleeping = false
-  cadence.last = 0
-  cadence.clock = 0
-  cadence.drawn = -Infinity
 }
 
 function subscribeFrames(fps: number | undefined, callback: FrameListener): () => void {
-  const cadence = getCadence(fps ?? 0)
-  cadence.listeners.add(callback)
-
-  if (!cadence.raf) {
-    cadence.sleeping = false
+  const key = fps && fps > 0 ? fps : 0
+  const cadence = getCadence(key)
+  if (cadence.listeners.size === 0) {
     cadence.raf = requestAnimationFrame((ms) => tick(cadence, ms))
   }
+
+  cadence.listeners.add(callback)
 
   return () => {
     if (!cadence.listeners.delete(callback) || cadence.listeners.size) {
@@ -120,6 +113,7 @@ function subscribeFrames(fps: number | undefined, callback: FrameListener): () =
     }
 
     stop(cadence)
+    cadences.delete(key)
   }
 }
 

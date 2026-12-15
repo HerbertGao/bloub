@@ -194,11 +194,7 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
 
   function drawPad(p: PlushPad, slices: PadPiece[], opacity: number) {
     return (
-      <g
-        opacity={opacity < 1 ? opacity : undefined}
-        transform={correction}
-        style={slices.length > 1 ? ISOLATE : undefined}
-      >
+      <g opacity={opacity < 1 ? opacity : undefined} transform={correction} style={ISOLATE}>
         {slices.map((s, i) => (
           <svg
             key={i}
@@ -208,7 +204,7 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
             height={s.h}
             viewBox={s.viewBox}
             preserveAspectRatio="none"
-            style={slices.length > 1 ? PLUS : undefined}
+            style={PLUS}
           >
             <image href={href(p.images[s.src])} width="1" height="1" preserveAspectRatio="none" />
           </svg>

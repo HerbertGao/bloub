@@ -536,7 +536,7 @@ const STATES: StateDef[] = [
       return base({
         sil: circle(collapse + (1 - collapse) * regrow),
         eyeAlpha: clamp((t - 1.85) / 0.4),
-        dots: particles(t, 1),
+        dots: particles(t),
         dotsBehind: true,
       })
     },

@@ -147,16 +147,15 @@ const BAND = 0.12
 function Dissolve(props: { change: BodyChange; blend: number }) {
   const uid = useId()
 
-  function threshold(inverse: boolean) {
-    const k = props.blend
-
-    const slope = -1 / (0.4 * BAND)
-    const origin = (k * (1 + BAND) + 0.75) / BAND
-
-    return inverse ? { slope: -slope, origin: 1 - origin } : { slope, origin }
-  }
+  const slope = -1 / (0.4 * BAND)
+  const origin = (props.blend * (1 + BAND) + 0.75) / BAND
 
   function filter(id: string, inverse: boolean) {
+    const transfer = {
+      slope: inverse ? -slope : slope,
+      intercept: inverse ? 1 - origin : origin,
+    }
+
     return (
       <filter
         id={id}
@@ -171,9 +170,9 @@ function Dissolve(props: { change: BodyChange; blend: number }) {
         <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves={4} seed={7} />
         <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1" />
         <feComponentTransfer>
-          <feFuncR type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
-          <feFuncG type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
-          <feFuncB type="linear" slope={threshold(inverse).slope} intercept={threshold(inverse).origin} />
+          <feFuncR type="linear" {...transfer} />
+          <feFuncG type="linear" {...transfer} />
+          <feFuncB type="linear" {...transfer} />
         </feComponentTransfer>
       </filter>
     )
