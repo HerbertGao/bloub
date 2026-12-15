@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import {
   BloubBot,
   BotEngine,
@@ -48,5 +50,28 @@ invariant(PLUSH_STATES.join() === 'idle,wink,wide,thinking,notify,asleep,failed'
 invariant(DEFAULT_TRANSITION === 'flip', `Expected the flip by default, got ${DEFAULT_TRANSITION}`)
 invariant(PLUSH_TRANSITIONS.join() === 'flip,pop,warp,dissolve,cut', 'Plush transitions changed')
 invariant(tintRamp('#3b93f0').length === 768, 'tintRamp is not a 256-colour ramp')
+
+const flat = renderToString(
+  createElement(BloubBot, {
+    frozenAt: 1,
+  }),
+)
+const plush = renderToString(
+  createElement(PlushBot, {
+    frozenAt: 1,
+    character: 'nexo',
+  }),
+)
+for (const html of [flat, plush]) {
+  invariant(!html.includes('file://'), 'Local file URL in server markup')
+  invariant(html.includes('<svg') && html.includes('role="img"'), 'Missing server avatar')
+}
+const hosted = renderToString(
+  createElement(PlushBot, {
+    character: 'nexo',
+    assetBase: '/images/',
+  }),
+)
+invariant(hosted.includes('/images/nexo-body.webp'), 'Missing public plush URL')
 
 console.log(`bloub package runtime: ${cycle.length} states, ${seconds.toFixed(1)} seconds`)

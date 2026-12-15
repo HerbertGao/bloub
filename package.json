@@ -15,9 +15,7 @@
   "author": "Jérémy Perret",
   "files": [
     "dist/package/index.js",
-    "dist/package/server.js",
     "dist/package/plush.js",
-    "dist/package/plush-server.js",
     "dist/package/chunks",
     "dist/package/assets",
     "dist/package/types"
@@ -28,15 +26,11 @@
   "exports": {
     ".": {
       "types": "./dist/package/types/index.d.ts",
-      "browser": "./dist/package/index.js",
-      "import": "./dist/package/server.js",
-      "default": "./dist/package/server.js"
+      "default": "./dist/package/index.js"
     },
     "./plush": {
       "types": "./dist/package/types/plush/index.d.ts",
-      "browser": "./dist/package/plush.js",
-      "import": "./dist/package/plush-server.js",
-      "default": "./dist/package/plush-server.js"
+      "default": "./dist/package/plush.js"
     }
   },
   "scripts": {
@@ -45,17 +39,16 @@
     "assets": "node tools/assets.mjs",
     "build": "pnpm run typecheck && pnpm run build:playground && pnpm run build:package",
     "build:playground": "vite build && node tools/assets.mjs --check-playground",
-    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
+    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:package": "tsc -p tsconfig.package-test.json && node tests/package-runtime.ts",
-    "test:tarball": "node tools/test-package-tarball.mjs",
-    "pack:check": "pnpm run build:package && pnpm run test:package && pnpm run test:tarball",
+    "test:package": "node tools/test-package-tarball.mjs",
+    "pack:check": "pnpm run build:package && pnpm run test:package",
     "lint": "oxlint .",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "verify": "pnpm run fmt:check && pnpm run lint && pnpm test && pnpm run build && pnpm run test:package && pnpm run test:tarball"
+    "verify": "pnpm run fmt:check && pnpm run lint && pnpm test && pnpm run build && pnpm run test:package"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

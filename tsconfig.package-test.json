@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": ["tests/package-consumer.tsx", "tests/package-runtime.ts"]
-}
