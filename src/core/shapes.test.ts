@@ -299,6 +299,37 @@ describe('custom body shapes', () => {
     expect(failures).toEqual([])
   })
 
+  it('keeps wide eyes inside each shape across gaze directions and blinks', () => {
+    for (const shape of SHAPES) {
+      const engine = new BotEngine(R, 'wide', shape.radii)
+
+      for (const nx of [-1, 0, 1]) {
+        for (const ny of [-1, 0, 1]) {
+          const look = lookTarget({ nx, ny, turnProgress: 1, pointer: true })
+          engine.setLook(look, 0, 0)
+
+          for (const t of [1, 1.481, 1.58]) {
+            const frame = engine.sample(t)
+            const body = bodyContour(frame.bodyPath)
+            const fits = frame.eyes.flatMap(eyeContour).every((p) => inside(body, p.x, p.y))
+
+            expect(frame.eyes).toHaveLength(2)
+            expect(fits, `${shape.id} (${nx}, ${ny}) at ${t}s`).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  it('leaves room for gaze drift on a tapered body', () => {
+    const engine = new BotEngine(R, 'wide', SHAPE_BY_ID.get('droplet')!.radii)
+    engine.setLook(lookTarget({ nx: 1, ny: 1, turnProgress: 1, pointer: false }), 0, 0)
+
+    const frame = engine.sample(53.376)
+    const body = bodyContour(frame.bodyPath)
+    expect(frame.eyes.flatMap(eyeContour).every((p) => inside(body, p.x, p.y))).toBe(true)
+  })
+
   it('fits custom and blended expressions according to geometry even when their IDs match', () => {
     const baseline = new BotEngine(R, 'idle', CAPSULE, NEUTRAL).sample(1)
     const scared = new BotEngine(R, 'idle', CAPSULE, SCARED).sample(1)
