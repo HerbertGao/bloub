@@ -1,7 +1,7 @@
 {
   "name": "@meowsora/bloub",
-  "version": "0.7.0",
-  "private": true,
+  "version": "0.1.0",
+  "private": false,
   "description": "Animated flat and plush avatars for React.",
   "keywords": [
     "animation",
@@ -12,13 +12,8 @@
     "svg"
   ],
   "license": "MIT",
-  "author": "Jérémy Perret",
   "files": [
-    "dist/package/index.js",
-    "dist/package/plush.js",
-    "dist/package/chunks",
-    "dist/package/assets",
-    "dist/package/types"
+    "dist/package"
   ],
   "type": "module",
   "sideEffects": false,
@@ -33,22 +28,23 @@
       "default": "./dist/package/plush.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
     "assets": "node tools/assets.mjs",
-    "build": "pnpm run typecheck && pnpm run build:playground && pnpm run build:package",
+    "check": "tsc",
+    "build": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
     "build:playground": "vite build && node tools/assets.mjs --check-playground",
-    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
-    "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "test:package": "node tools/test-package-tarball.mjs",
-    "pack:check": "pnpm run build:package && pnpm run test:package",
+    "test:package": "pnpm build && node tools/test-package-tarball.mjs",
     "lint": "oxlint .",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "verify": "pnpm run fmt:check && pnpm run lint && pnpm test && pnpm run build && pnpm run test:package"
+    "verify": "pnpm fmt:check && pnpm lint && pnpm check && pnpm test && pnpm build:playground && pnpm test:package",
+    "prepublishOnly": "pnpm verify"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -65,11 +61,7 @@
     "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
-  },
-  "engines": {
-    "node": ">=24"
+    "react": "^19.0.0"
   },
   "packageManager": "pnpm@12.29.0"
 }
