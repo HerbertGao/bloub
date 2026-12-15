@@ -3,5 +3,13 @@
   "plugins": ["typescript", "unicorn", "oxc", "react", "import"],
   "categories": {
     "correctness": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["tests/**/*", "tools/**/*", "playground/**/*"],
+      "rules": {
+        "curly": "error"
+      }
+    }
+  ]
 }

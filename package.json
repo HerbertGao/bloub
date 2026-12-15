@@ -17,33 +17,34 @@
   ],
   "type": "module",
   "sideEffects": false,
-  "types": "./dist/package/types/index.d.ts",
+  "types": "./dist/package/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/package/types/index.d.ts",
+      "types": "./dist/package/index.d.ts",
       "default": "./dist/package/index.js"
     },
     "./plush": {
-      "types": "./dist/package/types/plush/index.d.ts",
-      "default": "./dist/package/plush.js"
+      "types": "./dist/package/plush/index.d.ts",
+      "default": "./dist/package/plush/index.js"
     }
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "dev": "vite",
-    "preview": "vite preview",
-    "assets": "node tools/assets.mjs",
+    "dev": "vite playground",
+    "preview": "vite preview playground",
+    "assets": "node tools/assets.ts --write",
     "check": "tsc",
-    "build": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
-    "build:playground": "vite build && node tools/assets.mjs --check-playground",
+    "build": "node tools/build.ts",
+    "build:playground": "vite build playground && node tools/assets.ts --check-playground",
     "test": "vitest run",
-    "test:package": "pnpm build && node tools/test-package-tarball.mjs",
+    "test:package": "node tools/test-package.ts",
     "lint": "oxlint .",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "verify": "pnpm fmt:check && pnpm lint && pnpm check && pnpm test && pnpm build:playground && pnpm test:package",
+    "prepack": "pnpm build",
     "prepublishOnly": "pnpm verify"
   },
   "devDependencies": {

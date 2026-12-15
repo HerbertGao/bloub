@@ -16,7 +16,7 @@ npm install @meowsora/bloub
 pnpm add @meowsora/bloub
 ```
 
-To try a local build, run `pnpm build` in this repository, then run `npm pack --pack-destination /path/to/output` with an existing directory outside the repository. In the consuming app, run `pnpm add /path/to/output/meowsora-bloub-0.1.0.tgz`.
+To try a local build, install the development dependencies first. Run `npm pack --pack-destination /path/to/output` from the repository root using an existing directory outside the repository. The `prepack` script rebuilds the library automatically. In the consuming app, run `pnpm add /path/to/output/meowsora-bloub-0.1.0.tgz`.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ export { Loop }
 
 Vite and other bundlers that support `new URL(..., import.meta.url)` process the plush images during the application build. By default, the server renders an SVG placeholder and the browser loads the images during hydration.
 
-To include a preset character's body image in server-rendered HTML, copy the contents of `dist/package/assets/` from the installed package into a public directory such as `/avatars/`. Pass that URL to `assetBase`.
+To include a preset character's body image in server-rendered HTML, copy the contents of `dist/package/plush/assets/` from the installed package into a public directory such as `/avatars/`. Pass that URL to `assetBase`.
 
 ```tsx
 <PlushBot character="nexo" assetBase="/avatars/" size={96} />
@@ -89,17 +89,17 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the [local playground](http://localhost:5190/) to compare flat and plush avatars side by side. Select a state to play it, or select it again to replay it. Click the hex value to pick a custom color. Choose a plush character or select **Match flat** to share the flat avatar's appearance. Use **Freeze** to inspect a representative frame.
+Open the local URL printed by Vite in your terminal.
 
-| Command                 | Purpose                                                                                                               |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`            | Check TypeScript types.                                                                                               |
-| `pnpm test`             | Run the unit tests.                                                                                                   |
-| `pnpm build`            | Build the two ESM entries, declarations and images in `dist/package/`.                                                |
-| `pnpm build:playground` | Build and check the playground. Run `pnpm preview` to view it.                                                        |
-| `pnpm test:package`     | Build the library, install the tarball in a temporary React app and check types, server rendering and browser builds. |
-| `pnpm verify`           | Check formatting, lint, types, unit tests, the playground and the installed package.                                  |
-| `pnpm assets`           | Regenerate the asset manifest after changing WebP files.                                                              |
+| Command                 | Purpose                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm check`            | Type-check the library, unit tests, playground and development scripts.                                                        |
+| `pnpm test`             | Run the unit tests.                                                                                                            |
+| `pnpm build`            | Build the two ESM entries, declarations and images in `dist/package/`.                                                         |
+| `pnpm build:playground` | Build and check the playground. Run `pnpm preview` to view it.                                                                 |
+| `pnpm test:package`     | Install the tarball in a temporary React app. Check NodeNext and bundler type resolution, server rendering and browser builds. |
+| `pnpm verify`           | Check formatting, lint, types, unit tests, the playground and the installed package.                                           |
+| `pnpm assets`           | Regenerate the asset manifest after changing WebP files.                                                                       |
 
 ## Credits and license
 
