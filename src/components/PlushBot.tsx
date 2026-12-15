@@ -85,6 +85,8 @@ interface PlushBotProps {
 
 interface BodySpec {
   key: string
+  ink: string
+  href: (file: string) => string
   url: string | null
   shape: PlushShapeId
   pads: readonly [PlushPad, PlushPad]
@@ -132,8 +134,9 @@ function useTint(url: string, hex: string | null) {
     }
   }, [url, hex])
 
+  // Keep the last decoration available while it fades out.
   if (!hex) {
-    return url
+    return result?.image
   }
 
   return result?.url === url && result.hex === hex ? result.image : undefined
@@ -181,7 +184,7 @@ function PlushBot(props: PlushBotProps) {
   const frozen = props.frozenAt !== undefined
   const character = props.character ? PLUSH_CHARACTER_BY_ID.get(props.character) : undefined
   const shape = character?.shape ?? props.shape ?? 'circle'
-  const ink = character?.ink ?? inkColor(props.color)
+  const ink = character?.ink ?? inkColor(props.color).toLowerCase()
 
   const href = useCallback(
     (file: string) => (assetBase ? `${assetBase}${file}` : (ASSET_URLS[file] ?? '')),
@@ -189,19 +192,20 @@ function PlushBot(props: PlushBotProps) {
   )
 
   const source = href(character?.body ?? shapeBody(shape))
-  const url = useTint(source, character ? null : ink)
-  const dot = useTint(href(BALL), ink)
-  const notif = useTint(href(BALL), NOTIF_BLUE)
+  const image = useTint(source, character ? null : ink)
+  const url = character ? source : image
 
   const requested = useMemo<BodySpec>(
     () => ({
-      key: `${character ? '' : ink}|${source}`,
+      key: `${ink}|${source}`,
+      ink,
+      href,
       url: url ?? null,
       shape,
       pads: character?.pads ?? genericPads,
       face: character?.face ?? null,
     }),
-    [character, ink, shape, source, url],
+    [character, ink, href, shape, source, url],
   )
 
   const context = useRef<BotLayerContext | null>(null)
@@ -213,16 +217,21 @@ function PlushBot(props: PlushBotProps) {
   const [change, setChange] = useState(() => ({
     before: requested,
     after: requested,
+    transition,
     startTime: -Infinity,
   }))
 
   const [switched, setSwitched] = useState(true)
   const body = switched ? change.after : change.before
+  const padHref = body.href
+  const dot = useTint(body.href(BALL), state === 'thinking' ? body.ink : null)
+  const notif = useTint(body.href(BALL), state === 'notify' ? NOTIF_BLUE : null)
+  const fallback = url === null && !change.after.url
 
   // Keep the old face until the visible side changes. While a transition is running
   // the latest request waits, superseding any intermediate colors or characters.
   useLayoutEffect(() => {
-    if (url === undefined || (change.after.key === requested.key && change.after.url === url)) {
+    if (!url || (change.after.key === requested.key && change.after.url === url)) {
       return
     }
 
@@ -232,6 +241,7 @@ function PlushBot(props: PlushBotProps) {
       setChange({
         before: requested,
         after: requested,
+        transition,
         startTime: -Infinity,
       })
 
@@ -242,6 +252,7 @@ function PlushBot(props: PlushBotProps) {
       setChange({
         before: change.after,
         after: requested,
+        transition,
         startTime: ctx.clock(),
       })
 
@@ -257,8 +268,8 @@ function PlushBot(props: PlushBotProps) {
         p.startTime === -Infinity
           ? p
           : {
+              ...p,
               before: p.after,
-              after: p.after,
               startTime: -Infinity,
             },
       )
@@ -286,18 +297,18 @@ function PlushBot(props: PlushBotProps) {
       return
     }
 
-    const images = new Set<HTMLImageElement>()
+    const files = new Set(body.pads.flatMap(({ images }) => [images.x, images.y]))
+    const images = Array.from(files, (file) => {
+      const image = new Image()
+      image.src = padHref(file)
 
-    for (const pad of body.pads) {
-      for (const file of [pad.images.x, pad.images.y]) {
-        const image = new Image()
-        image.src = href(file)
-        images.add(image)
-      }
+      return image
+    })
+
+    return () => {
+      images.length = 0
     }
-
-    return () => images.clear()
-  }, [body.pads, href])
+  }, [body.pads, padHref])
 
   const previous = useRef(state)
   const lastLook = useRef<Look>(lookOf(state))
@@ -343,11 +354,37 @@ function PlushBot(props: PlushBotProps) {
     [change],
   )
 
+  function renderLayer(ctx: BotLayerContext) {
+    if (!assetsReady) {
+      return null
+    }
+
+    return (
+      <PlushLayer
+        context={ctx}
+        onReady={ready}
+        change={visible}
+        transition={change.transition}
+        frozen={frozen}
+        onStep={step}
+        size={props.size}
+        pads={pads}
+        eyeScale={props.eyeScale}
+        padFade={frozen ? NO_PAD_FADE : padFade}
+        padHref={padHref}
+        dot={dot ?? null}
+        notif={notif ?? null}
+        dots={frozen ? track(state === 'thinking') : dots}
+        zs={frozen ? track(state === 'asleep') : zs}
+      />
+    )
+  }
+
   return (
     <BloubBot
       size={props.size}
-      shape={body.shape}
-      color={ink}
+      shape={fallback ? shape : body.shape}
+      color={fallback ? ink : body.ink}
       expression={face}
       state={engineState(state)}
       fps={props.fps}
@@ -360,27 +397,7 @@ function PlushBot(props: PlushBotProps) {
       ariaLabel={props.ariaLabel ?? 'Animated plush Bloub avatar'}
       className={props.className}
       style={props.style}
-      layer={(ctx) =>
-        assetsReady ? (
-          <PlushLayer
-            context={ctx}
-            onReady={ready}
-            change={visible}
-            transition={transition}
-            frozen={frozen}
-            onStep={step}
-            size={props.size}
-            pads={pads}
-            eyeScale={props.eyeScale}
-            padFade={frozen ? NO_PAD_FADE : padFade}
-            padHref={href}
-            dot={dot ?? null}
-            notif={notif ?? null}
-            dots={frozen ? track(state === 'thinking') : dots}
-            zs={frozen ? track(state === 'asleep') : zs}
-          />
-        ) : null
-      }
+      layer={fallback ? undefined : renderLayer}
     />
   )
 }

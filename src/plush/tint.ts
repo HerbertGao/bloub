@@ -48,6 +48,8 @@ function tintRamp(hex: string, { gamma, sheen } = TINT): Uint8ClampedArray {
   return out
 }
 
+// Color pickers can generate many unique data URLs during a single drag.
+const MAX_TINTS = 32
 const cache = new Map<string, Promise<string>>()
 
 function toDataUrl(blob: Blob): Promise<string> {
@@ -109,7 +111,16 @@ function tinted(url: string, hex: string): Promise<string> {
       )
     })
 
-    pending.catch(() => cache.delete(cacheKey))
+    pending.catch(() => {
+      if (cache.get(cacheKey) === pending) {
+        cache.delete(cacheKey)
+      }
+    })
+
+    if (cache.size >= MAX_TINTS) {
+      cache.delete(cache.keys().next().value!)
+    }
+
     cache.set(cacheKey, pending)
   }
 

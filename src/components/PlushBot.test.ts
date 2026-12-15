@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
-import { createElement } from 'react'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { act, createElement } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { PlushBot } from './PlushBot'
+import type { PlushBotProps } from './PlushBot'
 import { PLUSH_CHARACTERS, PLUSH_STATES } from '../plush/catalogue'
+import * as tint from '../plush/tint'
 
 function body(host: HTMLElement) {
   const image = host.querySelector('svg image')
@@ -187,4 +189,157 @@ it('keeps the eyelid transform finite at grazing angles during a blink', () => {
   } finally {
     root.unmount()
   }
+})
+
+function mountPlush() {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const images: string[] = []
+  let time = 1000
+  let pending: FrameRequestCallback | undefined
+
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    pending = callback
+
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    pending = undefined
+  })
+  vi.stubGlobal(
+    'Image',
+    class {
+      set src(url: string) {
+        images.push(url)
+      }
+    },
+  )
+  const load = vi.spyOn(tint, 'tinted').mockImplementation(async (url, hex) => url + hex)
+
+  onTestFinished(() => {
+    act(() => root.unmount())
+    load.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  async function render(props: PlushBotProps) {
+    await act(() =>
+      root.render(
+        createElement(PlushBot, {
+          paused: true,
+          assetBase: '/avatars/',
+          ...props,
+        }),
+      ),
+    )
+  }
+
+  function advance(frames = 80) {
+    for (let i = 0; i < frames && pending; i++) {
+      const callback = pending
+      pending = undefined
+      time += 20
+      act(() => callback(time))
+    }
+  }
+
+  return {
+    render,
+    advance,
+    images,
+    host,
+    load,
+    body: () => host.querySelector('image[width="316"]'),
+    running: () => pending !== undefined,
+  }
+}
+
+describe('plush asset changes', () => {
+  it('finishes a paused transition with the original effect and accepts another request', async () => {
+    const bot = mountPlush()
+    await bot.render({ color: 'red' })
+    expect(bot.body()).toBeTruthy()
+    bot.advance()
+    expect(bot.running()).toBe(false)
+
+    await bot.render({
+      color: 'purple',
+      transition: 'dissolve',
+    })
+    expect(bot.host.querySelector('feTurbulence')).toBeTruthy()
+    bot.advance(8)
+    await bot.render({
+      color: 'purple',
+      transition: 'flip',
+    })
+    bot.advance()
+    expect(bot.running()).toBe(false)
+    expect(bot.body()?.parentElement?.getAttribute('transform')).toBeNull()
+    expect(bot.body()?.getAttribute('href')).toContain('#8b5cf6')
+
+    await bot.render({ color: 'blue' })
+    expect(bot.running()).toBe(true)
+    bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('#3b93f0')
+  })
+
+  it('retains the previous body and eyes if a replacement fails, then accepts a new tint', async () => {
+    const bot = mountPlush()
+    await bot.render({ character: 'nexo' })
+    bot.advance()
+    bot.load.mockRejectedValueOnce(new Error('image unavailable'))
+    await bot.render({
+      shape: 'triangle',
+      assetBase: '/missing/',
+    })
+    expect(bot.load).toHaveBeenCalledWith('/missing/shape-triangle.webp', '#0a0a0c')
+    bot.advance()
+    expect(bot.body()?.getAttribute('href')).toBe('/avatars/nexo-body.webp')
+    expect(eyesHidden(bot.host)).toBe(false)
+    expect(bot.host.querySelector('svg svg image')?.getAttribute('href')).toMatch(/^\/avatars\/nexo-eye/)
+
+    await bot.render({
+      shape: 'ghost',
+      transition: 'cut',
+    })
+    expect(bot.body()?.getAttribute('href')).toContain('shape-ghost')
+  })
+
+  it('falls back to the flat silhouette on initial tint failure', async () => {
+    const bot = mountPlush()
+    bot.load.mockRejectedValueOnce(new Error('no canvas'))
+    await bot.render({
+      color: 'purple',
+      frozenAt: 0,
+    })
+    expect(bot.host.querySelector('mask path')).toBeTruthy()
+    expect(bot.host.querySelector('rect')?.getAttribute('fill')).toBe('#8b5cf6')
+  })
+
+  it('shares eye textures and skips hidden decorations and case-only color changes', async () => {
+    const bot = mountPlush()
+    await bot.render({ color: '#AABBCC' })
+    expect(bot.body()).toBeTruthy()
+    bot.advance()
+    expect(bot.images).toEqual(['/avatars/fred-eye0-x.webp', '/avatars/fred-eye0-y.webp'])
+    expect(bot.load).toHaveBeenCalledTimes(1)
+    await bot.render({ color: '#aabbcc' })
+    expect(bot.load).toHaveBeenCalledTimes(1)
+    expect(bot.running()).toBe(false)
+
+    await bot.render({
+      color: '#aabbcc',
+      state: 'thinking',
+    })
+    const dots = () => bot.host.querySelectorAll('image[href*="ball.webp"]').length
+    expect(bot.load).toHaveBeenCalledTimes(2)
+    bot.advance()
+    expect(dots()).toBe(3)
+    await bot.render({ color: '#aabbcc' })
+    bot.advance(2)
+    expect(dots()).toBe(3)
+    bot.advance()
+    expect(dots()).toBe(0)
+  })
 })

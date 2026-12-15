@@ -53,6 +53,7 @@ void main() {
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
+    img.crossOrigin = 'anonymous'
     img.onload = () => resolve(img)
     img.onerror = () => reject(new Error(`warp: unable to load image ${url}`))
     img.src = url
@@ -61,15 +62,23 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 // Only allocate WebGL during a warp. The layer can fall back to the destination image.
 function createWarp(canvas: HTMLCanvasElement): Warp | null {
-  const gl = canvas.getContext('webgl2', {
-    premultipliedAlpha: true,
-    alpha: true,
-  })
+  let gl: WebGL2RenderingContext | null = null
 
-  if (!gl || gl.isContextLost()) {
+  try {
+    gl = canvas.getContext('webgl2', {
+      premultipliedAlpha: true,
+      alpha: true,
+    })
+
+    return gl && !gl.isContextLost() ? initialize(gl) : null
+  } catch {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+
     return null
   }
+}
 
+function initialize(gl: WebGL2RenderingContext): Warp {
   const shader = (type: number, src: string) => {
     const s = gl.createShader(type)!
     gl.shaderSource(s, src)
@@ -148,7 +157,7 @@ function createWarp(canvas: HTMLCanvasElement): Warp | null {
     },
 
     draw(ra, rb, rc, blend) {
-      gl.viewport(0, 0, canvas.width, canvas.height)
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.uniform1fv(u.ra, ra as number[])
