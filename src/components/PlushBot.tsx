@@ -302,6 +302,7 @@ function PlushBot(props: PlushBotProps) {
   const previous = useRef(state)
   const lastLook = useRef<Look>(lookOf(state))
   const [gaze, setGaze] = useState<GazeScript>(() => () => lookOf(state))
+  const frozenGaze = useCallback(() => lookOf(state), [state])
   const [dots, setDots] = useState(() => track(state === 'thinking'))
   const [zs, setZs] = useState(() => track(state === 'asleep'))
   const [padFade, setPadFade] = useState<PadFade>(NO_PAD_FADE)
@@ -353,10 +354,8 @@ function PlushBot(props: PlushBotProps) {
       autoPause={props.autoPause}
       paused={props.paused}
       frozenAt={props.frozenAt}
-      follow={
-        props.follow && (state === 'idle' || state === 'wink' || state === 'wide' || state === 'notify')
-      }
-      gaze={gaze}
+      follow={props.follow && state === 'idle'}
+      gaze={frozen ? frozenGaze : gaze}
       initialPhase={props.initialPhase}
       ariaLabel={props.ariaLabel ?? 'Animated plush Bloub avatar'}
       className={props.className}
@@ -373,12 +372,12 @@ function PlushBot(props: PlushBotProps) {
             size={props.size}
             pads={pads}
             eyeScale={props.eyeScale}
-            padFade={padFade}
+            padFade={frozen ? NO_PAD_FADE : padFade}
             padHref={href}
             dot={dot ?? null}
             notif={notif ?? null}
-            dots={dots}
-            zs={zs}
+            dots={frozen ? track(state === 'thinking') : dots}
+            zs={frozen ? track(state === 'asleep') : zs}
           />
         ) : null
       }

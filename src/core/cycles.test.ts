@@ -12,6 +12,7 @@ import {
   minDurationOf,
   moveBlock,
   nextCycleId,
+  offsetOf,
   parseCycles,
   totalDuration,
   uniqueName,
@@ -211,4 +212,15 @@ describe('saved cycles', () => {
 
     expect(parseCycles('[{"id":"c1","name":"A","blocks":[{"state":"swirl","duration":2}]}]')).toEqual([])
   })
+})
+
+it('preserves decimal boundaries across a full cycle', () => {
+  const cycle = defaultCycle().blocks
+
+  for (let index = 0; index < cycle.length; index++) {
+    for (const lap of [-1, 0, 1, 2]) {
+      const t = offsetOf(cycle, index) + lap * totalDuration(cycle)
+      expect(blockAt(cycle, t)).toEqual({ index, elapsed: 0 })
+    }
+  }
 })

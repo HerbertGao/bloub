@@ -277,7 +277,7 @@ class BotEngine {
 
   /**
    * Blend toward a gaze target starting at `now` seconds. Pass `null` to restore natural gaze.
-   * The optional `morph` duration is in seconds and defaults to `BotEngine.LOOK_MORPH`.
+   * The optional `morph` duration is in seconds and defaults to `BotEngine.LOOK_MORPH`. Use zero to snap.
    */
   setLook(look: Look | null, now: number, morph = BotEngine.LOOK_MORPH) {
     if (
@@ -294,6 +294,10 @@ class BotEngine {
   }
 
   private lookAtTime(now: number): Look {
+    if (this.lookMorph <= 0) {
+      return this.look
+    }
+
     const k = (now - this.lookAt) / this.lookMorph
 
     if (k >= 1) {
