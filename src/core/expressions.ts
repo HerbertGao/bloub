@@ -34,6 +34,8 @@ interface BotExpression {
   eyes: [EyeCfg, EyeCfg]
 }
 
+type Face = Omit<BotExpression, 'id'>
+
 function eye(w: number, h: number, tilt = 0, open = 1): EyeCfg {
   return {
     w,
@@ -222,10 +224,8 @@ function lerpEyeCfg(a: EyeCfg, b: EyeCfg, t: number): EyeCfg {
   }
 }
 
-/** Blend the face geometry from `a` at 0 to `b` at 1. The result uses the ID of `b`. */
-function blendExpression(a: BotExpression, b: BotExpression, t: number): BotExpression {
+function blendFace(a: Face, b: Face, t: number): Face {
   return {
-    id: b.id,
     gaze: {
       yaw: lerp(a.gaze.yaw, b.gaze.yaw, t),
       pitch: lerp(a.gaze.pitch, b.gaze.pitch, t),
@@ -236,5 +236,10 @@ function blendExpression(a: BotExpression, b: BotExpression, t: number): BotExpr
   }
 }
 
-export { EXPRESSIONS, EXPRESSION_BY_ID, DEFAULT_EXPRESSION, blendExpression }
+/** Blend the face geometry from `a` at 0 to `b` at 1. The result uses the ID of `b`. */
+function blendExpression(a: BotExpression, b: BotExpression, t: number): BotExpression {
+  return { id: b.id, ...blendFace(a, b, t) }
+}
+
+export { blendFace, EXPRESSIONS, EXPRESSION_BY_ID, DEFAULT_EXPRESSION, blendExpression }
 export type { ExpressionId, BotExpression }

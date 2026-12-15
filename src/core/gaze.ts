@@ -1,5 +1,4 @@
 import type { Look } from './engine.js'
-import type { ExpressionId } from './expressions.js'
 import { clamp, easings } from './math.js'
 
 /** Compute a gaze target from the elapsed seconds since the script started. */
@@ -27,8 +26,6 @@ const SPIN = 360
 /** Duration in seconds of the turn into or out of pointer tracking. */
 const TURN_TIME = 1.1
 
-const MOODS: readonly ExpressionId[] = ['surprised', 'happy', 'laughing', 'excited', 'proud', 'unimpressed']
-
 /** Duration of the full turn produced by `spinLook`, in seconds. */
 const SPIN_TIME = 1.5
 
@@ -52,5 +49,5 @@ function lookTarget({ nx, ny, turnProgress, pointer }: Aim): Look {
   }
 }
 
-export { YAW_MAX, PITCH_MAX, PITCH, TURN, SPIN, TURN_TIME, MOODS, SPIN_TIME, spinLook, lookTarget }
+export { YAW_MAX, PITCH_MAX, PITCH, TURN, SPIN, TURN_TIME, SPIN_TIME, spinLook, lookTarget }
 export type { GazeScript, Aim }

@@ -35,7 +35,6 @@ interface Liveliness {
 interface LivelinessOptions {
   wander?: number
   blink?: boolean
-  float?: boolean
 }
 
 // Measured half separation in degrees. Eye dimensions are fractions of the resting radius.
@@ -142,16 +141,16 @@ function blinkLid(t: number): number {
 }
 
 function liveliness(t: number, opt: LivelinessOptions = {}): Liveliness {
-  const { wander = 1, blink = true, float = true } = opt
+  const { wander = 1, blink = true } = opt
 
   return {
     dYaw: (loopNoise(t, 11.3, 0.4) * 5.5 + loopNoise(t, 3.7, 2.1) * 1.6) * wander,
     dPitch: (loopNoise(t, 9.1, 1.3) * 4.2 + loopNoise(t, 4.3, 0.7) * 1.3) * wander,
     dRoll: loopNoise(t, 13.7, 3.2) * 2.2 * wander,
     lid: blink ? blinkLid(t) : 1,
-    driftX: float ? loopNoise(t, 7.9, 1.9) * 0.006 : 0,
-    driftY: float ? loopNoise(t, 5.3, 0.3) * 0.007 : 0,
-    breath: float ? 1 + Math.sin((t / 3.4) * Math.PI * 2) * 0.005 : 1,
+    driftX: loopNoise(t, 7.9, 1.9) * 0.006,
+    driftY: loopNoise(t, 5.3, 0.3) * 0.007,
+    breath: 1 + Math.sin((t / 3.4) * Math.PI * 2) * 0.005,
   }
 }
 

@@ -1,3 +1,4 @@
+import { loadImage } from './image.js'
 import { PROFILE_SAMPLES } from '../core/profiles.js'
 import { HALF_VIEWBOX } from '../core/geometry.js'
 
@@ -49,16 +50,6 @@ void main() {
   vec4 b = texture(tb, (qb + 1.0) * 0.5);
   fragColor = mix(a, b, blend);
 }`
-
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error(`warp: unable to load image ${url}`))
-    img.src = url
-  })
-}
 
 // Only allocate WebGL during a warp. The layer can fall back to the destination image.
 function createWarp(canvas: HTMLCanvasElement): Warp | null {

@@ -1,3 +1,5 @@
+import { loadImage } from './image.js'
+
 // Median brightness of the neutral body assets.
 const GRAY_MIDPOINT = 0.55
 
@@ -63,16 +65,6 @@ function toDataUrl(blob: Blob): Promise<string> {
 
     reader.onerror = () => reject(reader.error ?? new Error('plush: unable to read tinted image'))
     reader.readAsDataURL(blob)
-  })
-}
-
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error(`plush: unable to load image ${url}`))
-    img.src = url
   })
 }
 

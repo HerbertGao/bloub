@@ -237,21 +237,6 @@ const COLOR_BY_ID = new Map<string, BotColor>(COLORS.map((c) => [c.id, c]))
 /** Palette name used when no valid color is supplied. */
 const DEFAULT_COLOR = 'ink'
 
-/** Blend two `#RRGGBB` colors. Use `t = 0` for the first color and `t = 1` for the second. */
-function mixHex(from: string, to: string, t: number): string {
-  function parse(h: string) {
-    const v = parseInt(h.slice(1), 16)
-
-    return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
-  }
-
-  const a = parse(from)
-  const b = parse(to)
-  const c = a.map((x, i) => Math.round(x + (b[i]! - x) * t))
-
-  return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`
-}
-
 /** Resolve a palette name or `#RRGGBB` value to a hex color. Unknown values fall back to `ink`. */
 function inkColor(value: string = DEFAULT_COLOR): string {
   return (
@@ -260,5 +245,5 @@ function inkColor(value: string = DEFAULT_COLOR): string {
   )
 }
 
-export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, mixHex, inkColor }
+export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, inkColor }
 export type { ShapeId, BotShape, ColorId, BotColor }

@@ -206,7 +206,7 @@ const PARTICLES = Array.from({ length: 5 }, (_, i) => ({
   rho: 0.58 + P_RNG() * 0.18,
 }))
 
-function particles(t: number, scale: number): DotRender[] {
+function particles(t: number): DotRender[] {
   const out: DotRender[] = []
 
   for (const p of PARTICLES) {
@@ -216,13 +216,13 @@ function particles(t: number, scale: number): DotRender[] {
       continue
     }
 
-    const rho = p.rho * Math.pow(0.75, u * 10)
+    const rho = p.rho * 0.75 ** (u * 10)
     const a = p.angle + (u * 100 * Math.PI) / 180
 
     out.push({
-      x: Math.cos(a) * rho * scale,
-      y: Math.sin(a) * rho * scale,
-      r: (0.04 + 0.028 * clamp(u / 0.55)) * scale,
+      x: Math.cos(a) * rho,
+      y: Math.sin(a) * rho,
+      r: 0.04 + 0.028 * clamp(u / 0.55),
       depth: clamp(1 - rho / 0.8),
       opacity: clamp(u / 0.06) * clamp((0.62 - u) / 0.08),
     })

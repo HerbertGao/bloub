@@ -1,6 +1,6 @@
 import { arcRender } from './decor.js'
 import type { ArcRender, DotRender } from './decor.js'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression } from './expressions.js'
+import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression, blendFace } from './expressions.js'
 import type { BotExpression } from './expressions.js'
 import { eyeOffset, projectEyes } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
@@ -174,15 +174,6 @@ function morphOffset<T>(track: Morph<T>, now: number, read: (value: T) => Point)
   return { x: lerp(x, end.x, t), y: lerp(y, end.y, t) }
 }
 
-function lerpEye(a: Pose['eyes'][number], b: Pose['eyes'][number], t: number) {
-  return {
-    w: lerp(a.w, b.w, t),
-    h: lerp(a.h, b.h, t),
-    open: lerp(a.open, b.open, t),
-    tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
-  }
-}
-
 function blendPose(a: Pose, b: Pose, t: number, turnOffset: number): Pose {
   const out = 1 - t
 
@@ -190,13 +181,7 @@ function blendPose(a: Pose, b: Pose, t: number, turnOffset: number): Pose {
     sil: blend(a.sil, b.sil, t, turnOffset),
     offX: lerp(a.offX, b.offX, t),
     offY: lerp(a.offY, b.offY, t),
-    gaze: {
-      yaw: lerp(a.gaze.yaw, b.gaze.yaw, t),
-      pitch: lerp(a.gaze.pitch, b.gaze.pitch, t),
-      roll: lerp(a.gaze.roll, b.gaze.roll, t),
-    },
-    split: lerp(a.split, b.split, t),
-    eyes: [lerpEye(a.eyes[0], b.eyes[0], t), lerpEye(a.eyes[1], b.eyes[1], t)],
+    ...blendFace(a, b, t),
     eyeAlpha: lerp(a.eyeAlpha, b.eyeAlpha, t),
     bodyAlpha: lerp(a.bodyAlpha, b.bodyAlpha, t),
     dots: [

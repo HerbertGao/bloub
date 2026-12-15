@@ -4,8 +4,10 @@ import { EXPRESSIONS, EXPRESSION_BY_ID } from './expressions'
 import type { ExpressionId } from './expressions'
 import { SHAPE_BY_ID } from './shapes'
 import { STATE_BY_ID } from './states'
-import { MOODS, lookTarget, PITCH, SPIN, SPIN_TIME, spinLook, TURN, YAW_MAX } from './gaze'
+import { lookTarget, PITCH, SPIN, SPIN_TIME, spinLook, TURN, YAW_MAX } from './gaze'
 import type { Aim } from './gaze'
+
+const MOODS: readonly ExpressionId[] = ['surprised', 'happy', 'laughing', 'excited', 'proud', 'unimpressed']
 
 function circle() {
   return SHAPE_BY_ID.get('circle')!.radii
