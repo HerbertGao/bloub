@@ -5,16 +5,13 @@ type Cadence = {
   listeners: Set<FrameListener>
   raf: number
   sleeping: boolean
-  last: number | undefined
-  clock: number
-  drawn: number
+  next: number
 }
 
-const MIN_SLEEP = 0.012
-
-const WAKE_LEAD = 0.008
-
-const FRAME_EPSILON = 1e-6
+// Milliseconds, like the requestAnimationFrame timestamp.
+const MIN_SLEEP = 12
+const WAKE_LEAD = 8
+const FRAME_EPSILON = 0.25
 
 // One animation loop per frame rate. Each avatar retains its own clock and phase.
 const cadences = new Map<number, Cadence>()
@@ -24,13 +21,11 @@ function getCadence(key: number): Cadence {
 
   if (!cadence) {
     cadence = {
-      budget: key > 0 ? 1 / key : 0,
+      budget: key > 0 ? 1000 / key : 0,
       listeners: new Set(),
       raf: 0,
       sleeping: false,
-      last: undefined,
-      clock: 0,
-      drawn: -Infinity,
+      next: -Infinity,
     }
 
     cadences.set(key, cadence)
@@ -44,7 +39,7 @@ function scheduleFrame(cadence: Cadence, wait: number) {
   cadence.sleeping = wait > MIN_SLEEP
 
   cadence.raf = cadence.sleeping
-    ? window.setTimeout(() => wake(cadence), (wait - WAKE_LEAD) * 1000)
+    ? window.setTimeout(() => wake(cadence), wait - WAKE_LEAD)
     : requestAnimationFrame((ms) => tick(cadence, ms))
 }
 
@@ -54,19 +49,16 @@ function wake(cadence: Cadence) {
 }
 
 function tick(cadence: Cadence, ms: number) {
-  const { budget } = cadence
-  const dt = cadence.last !== undefined ? Math.min((ms - cadence.last) / 1000, 0.064 + budget) : 0
-  cadence.last = ms
-  cadence.clock += dt
+  const { next, budget } = cadence
 
-  const early = cadence.clock - cadence.drawn < budget - FRAME_EPSILON
-  scheduleFrame(cadence, early ? budget - (cadence.clock - cadence.drawn) : budget)
-
-  if (early) {
+  if (next - ms > FRAME_EPSILON) {
+    scheduleFrame(cadence, next - ms)
     return
   }
 
-  cadence.drawn = cadence.clock
+  // Keep fractional frame intervals, but skip missed frames after a stall.
+  cadence.next = (ms - next >= budget ? ms : next) + budget
+  scheduleFrame(cadence, cadence.next - ms)
 
   let error: { value: unknown } | null = null
 

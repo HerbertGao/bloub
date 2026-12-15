@@ -99,31 +99,33 @@ describe('BloubBot React', () => {
     dispose()
   })
 
-  it('limits drawing to the requested frame rate', async () => {
+  it.each([60, 30, 24, 15])('draws %i fps with rounded 60 Hz timestamps', async (fps) => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout'],
     })
     const timer = manualClock()
-    const host = document.createElement('div')
     const onElapsedChange = vi.fn()
-
     const dispose = render(
-      <BloubBot cycle={defaultCycle().blocks} playing fps={30} onElapsedChange={onElapsedChange} />,
-      host,
+      <BloubBot playing fps={fps} onElapsedChange={onElapsedChange} />,
+      document.createElement('div'),
     )
-    await Promise.resolve()
 
-    for (let image = 1; image <= 9; image += 1) {
-      vi.advanceTimersByTime(16)
-      timer.advance(image * 16)
+    try {
+      await Promise.resolve()
+      timer.advance(0)
+      onElapsedChange.mockClear()
+
+      for (let i = 1; i <= 60; i++) {
+        vi.advanceTimersByTime(1000 / 60)
+        timer.advance(Math.round((i * 10000) / 60) / 10)
+      }
+
+      expect(onElapsedChange).toHaveBeenCalledTimes(fps)
+    } finally {
+      dispose()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
     }
-
-    expect(onElapsedChange.mock.calls.length).toBeGreaterThan(2)
-    expect(onElapsedChange.mock.calls.length).toBeLessThan(6)
-
-    dispose()
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
   })
 
   it('sleeps between low-rate frames', async () => {
