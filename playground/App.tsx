@@ -48,6 +48,7 @@ function Icon({ name }: { name: keyof typeof icons }) {
 function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const [reset, setReset] = useState(0)
+
   return (
     <div className="app" data-theme={dark ? 'dark' : 'light'}>
       <header>
@@ -95,24 +96,32 @@ function Preview({ dark }: { dark: boolean }) {
   const [gallery, setGallery] = useState<'flat' | 'plush'>('flat')
   const [motion, setMotion] = useState<Motion>('idle')
   const [replay, setReplay] = useState(0)
+
   const flat = STATE_BY_ID.get(motion as StateId)?.id ?? 'idle'
   const plush = PLUSH_STATES.find((state) => state === motion) ?? 'idle'
+
   const appearance = {
     shape,
     color,
     expression,
   }
+
   const plushAppearance = character ? { character } : appearance
+
   const common = {
     size,
     follow: follow && !still,
     fps: 30,
   }
+
   const paper = dark ? '#222431' : '#f1f3fe'
   const thumbnail = dark ? '#242530' : '#ffffff'
 
   function selectMotion(next: Motion) {
-    if (motion === next) setReplay((n) => n + 1)
+    if (motion === next) {
+      setReplay((n) => n + 1)
+    }
+
     setMotion(next)
   }
 
