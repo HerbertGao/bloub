@@ -31,7 +31,7 @@ try {
   if (!packed?.files) throw new Error(`Unexpected npm pack output: ${JSON.stringify(output).slice(0, 200)}`)
   const packedPaths = packed.files.map((file) => file.path)
   const forbidden = packedPaths.filter(
-    (path) => path.endsWith('.map') || path.startsWith('src/') || path.includes('mediabunny')
+    (path) => path.endsWith('.map') || path.startsWith('src/') || path.startsWith('playground/')
   )
   if (forbidden.length) throw new Error(`Forbidden package files: ${forbidden.join(', ')}`)
 
