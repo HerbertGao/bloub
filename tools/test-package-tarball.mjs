@@ -83,7 +83,7 @@ try {
         private: true,
         type: 'module',
         dependencies: {
-          '@norbert_bodziony/bloub': `file:${tarball}`,
+          '@meowsora/bloub': `file:${tarball}`,
           react: reactVersion,
           'react-dom': reactVersion,
         },
@@ -132,7 +132,7 @@ try {
     join(source, 'main.tsx'),
     `import { createRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BloubBot, defaultCycle, type BloubBotRef } from '@norbert_bodziony/bloub'
+import { BloubBot, defaultCycle, type BloubBotRef } from '@meowsora/bloub'
 
 const bot = createRef<BloubBotRef>()
 createRoot(document.getElementById('app')!).render(
@@ -142,15 +142,15 @@ export const controller = () => bot.current
 `
   )
 
-  run('bun', ['install'], consumer)
-  run('bunx', ['tsc', '--noEmit'], consumer)
-  run('bunx', ['vite', 'build'], consumer)
+  run('pnpm', ['install', '--ignore-scripts'], consumer)
+  run('pnpm', ['exec', 'tsc', '--noEmit'], consumer)
+  run('pnpm', ['exec', 'vite', 'build'], consumer)
   run(
     'node',
     [
       '--input-type=module',
       '--eval',
-      "import { BloubBot, BotEngine, defaultCycle } from '@norbert_bodziony/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)",
+      "import { BloubBot, BotEngine, defaultCycle } from '@meowsora/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)",
     ],
     consumer
   )
@@ -169,7 +169,7 @@ export const controller = () => bot.current
 createRoot(document.getElementById('app')!).render(<div />)
 `
   )
-  run('bunx', ['vite', 'build', '--outDir', 'dist-react'], consumer)
+  run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-react'], consumer)
   const addedBytes = browserBytes - gzipSize('dist-react')
   if (addedBytes > 40_000) {
     throw new Error(`Avatar JavaScript is too large: ${addedBytes} gzip bytes`)
@@ -182,13 +182,13 @@ createRoot(document.getElementById('app')!).render(<div />)
   writeFileSync(
     join(source, 'main.tsx'),
     `import { createRoot } from 'react-dom/client'
-import { PlushBot } from '@norbert_bodziony/bloub/plush'
+import { PlushBot } from '@meowsora/bloub/plush'
 
 createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" state="thinking" />)
 `
   )
-  run('bunx', ['tsc', '--noEmit'], consumer)
-  run('bunx', ['vite', 'build', '--outDir', 'dist-plush'], consumer)
+  run('pnpm', ['exec', 'tsc', '--noEmit'], consumer)
+  run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-plush'], consumer)
   const plushAssets = readdirSync(join(consumer, 'dist-plush', 'assets'))
   for (const image of ['nexo-corps', 'nexo-oeil0', 'boule']) {
     if (!plushAssets.some((name) => name.startsWith(image) && name.endsWith('.webp'))) {
@@ -200,7 +200,7 @@ createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" st
     [
       '--input-type=module',
       '--eval',
-      "import { PlushBot, PLUSH_CHARACTERS } from '@norbert_bodziony/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)",
+      "import { PlushBot, PLUSH_CHARACTERS } from '@meowsora/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)",
     ],
     consumer
   )
@@ -213,8 +213,8 @@ createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" st
       `
     import { createElement } from 'react'
     import { renderToString } from 'react-dom/server'
-    import { BloubBot } from '@norbert_bodziony/bloub'
-    import { PlushBot } from '@norbert_bodziony/bloub/plush'
+    import { BloubBot } from '@meowsora/bloub'
+    import { PlushBot } from '@meowsora/bloub/plush'
     for (const Component of [BloubBot, PlushBot]) {
       const html = renderToString(createElement(Component, { frozenAt: 1, character: 'nexo' }))
       if (html.includes('file://')) throw new Error('Local file URL in server markup')

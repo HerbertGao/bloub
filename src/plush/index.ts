@@ -1,5 +1,5 @@
 /*
- * `@norbert_bodziony/bloub/plush` : le bot en peluche de feutre. Entree a part, pour que
+ * `@meowsora/bloub/plush` : le bot en peluche de feutre. Entree a part, pour que
  * son code et ses images restent hors du bundle de ceux qui n'en veulent pas.
  */
 export { default as PlushBot } from './PlushBot.js'

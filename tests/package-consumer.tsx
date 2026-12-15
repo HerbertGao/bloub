@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BloubBot, BotEngine, defaultCycle, type BloubBotRef, type StateId } from '@norbert_bodziony/bloub'
+import { BloubBot, BotEngine, defaultCycle, type BloubBotRef, type StateId } from '@meowsora/bloub'
 
 export function PackageConsumer() {
   const [playing, setPlaying] = useState(false)
@@ -19,7 +19,7 @@ export function PackageConsumer() {
 export const frame = new BotEngine().sample(0)
 
 // la peluche, par son sous-chemin : props typees, catalogues exportes
-import { PLUSH_CHARACTERS, PLUSH_SHAPES, PlushBot, type PlushState } from '@norbert_bodziony/bloub/plush'
+import { PLUSH_CHARACTERS, PLUSH_SHAPES, PlushBot, type PlushState } from '@meowsora/bloub/plush'
 
 const plushState: PlushState = 'thinking'
 export const plushConsumer = (
