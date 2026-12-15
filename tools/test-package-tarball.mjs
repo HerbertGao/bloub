@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const rootPackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const temporary = mkdtempSync(join(tmpdir(), 'bloub-package-'))
 const packageSpec = process.argv[2]
-const solidVersion = process.env.BLOUB_SOLID_VERSION ?? rootPackage.devDependencies['solid-js']
+const reactVersion = process.env.BLOUB_REACT_VERSION ?? rootPackage.devDependencies.react
 
 function run(command, args, cwd) {
   execFileSync(command, args, { cwd, stdio: 'inherit' })
@@ -17,10 +17,14 @@ function run(command, args, cwd) {
 
 try {
   const output = JSON.parse(
-    execFileSync('npm', ['pack', ...(packageSpec ? [packageSpec] : []), '--json', '--pack-destination', temporary], {
-      cwd: root,
-      encoding: 'utf8'
-    })
+    execFileSync(
+      'npm',
+      ['pack', ...(packageSpec ? [packageSpec] : []), '--json', '--pack-destination', temporary],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      }
+    )
   )
   // npm 11 rend un tableau, npm 12 un objet indexe par nom de paquet.
   const packed = Array.isArray(output) ? output[0] : Object.values(output)[0]
@@ -41,14 +45,16 @@ try {
     'dist/package/plush.js',
     'dist/package/plush-server.js',
     'dist/package/types/plush/index.d.ts',
-    'dist/package/assets/boule.webp'
+    'dist/package/assets/boule.webp',
   ]) {
     if (!packedPaths.includes(required)) throw new Error(`Missing package file: ${required}`)
   }
 
   // chaque image que `plush.js` reference est dans l'archive : une URL sans fichier est un 404
   const plushCode = readFileSync(join(root, 'dist/package/plush.js'), 'utf8')
-  const referenced = [...plushCode.matchAll(/new URL\("\.\/(assets\/[^"]+)"/g)].map((m) => `dist/package/${m[1]}`)
+  const referenced = [...plushCode.matchAll(/new URL\("\.\/(assets\/[^"]+)"/g)].map(
+    (m) => `dist/package/${m[1]}`
+  )
   if (referenced.length < 12) throw new Error(`plush.js references only ${referenced.length} images`)
   const unpacked = referenced.filter((path) => !packedPaths.includes(path))
   if (unpacked.length) throw new Error(`Images referenced but not packed: ${unpacked.join(', ')}`)
@@ -78,15 +84,17 @@ try {
         type: 'module',
         dependencies: {
           '@norbert_bodziony/bloub': `file:${tarball}`,
-          '@solidjs/web': rootPackage.devDependencies['@solidjs/web'],
-          'solid-js': solidVersion
+          react: reactVersion,
+          'react-dom': reactVersion,
         },
         devDependencies: {
           '@types/node': rootPackage.devDependencies['@types/node'],
           typescript: rootPackage.devDependencies.typescript,
           vite: rootPackage.devDependencies.vite,
-          '@solidjs/vite-plugin': rootPackage.devDependencies['@solidjs/vite-plugin']
-        }
+          '@vitejs/plugin-react': rootPackage.devDependencies['@vitejs/plugin-react'],
+          '@types/react': rootPackage.devDependencies['@types/react'],
+          '@types/react-dom': rootPackage.devDependencies['@types/react-dom'],
+        },
       },
       null,
       2
@@ -102,12 +110,11 @@ try {
           lib: ['ESNext', 'DOM', 'DOM.Iterable'],
           module: 'ESNext',
           moduleResolution: 'Bundler',
-          jsx: 'preserve',
-          jsxImportSource: '@solidjs/web',
+          jsx: 'react-jsx',
           noEmit: true,
-          types: ['node', 'vite/client']
+          types: ['node', 'vite/client'],
         },
-        include: ['src', 'vite.config.ts']
+        include: ['src', 'vite.config.ts'],
       },
       null,
       2
@@ -115,7 +122,7 @@ try {
   )
   writeFileSync(
     join(consumer, 'vite.config.ts'),
-    "import solid from '@solidjs/vite-plugin'\nimport { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [solid()] })\n"
+    "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [react()] })\n"
   )
   writeFileSync(
     join(consumer, 'index.html'),
@@ -123,15 +130,15 @@ try {
   )
   writeFileSync(
     join(source, 'main.tsx'),
-    `import { render } from '@solidjs/web'
+    `import { createRef } from 'react'
+import { createRoot } from 'react-dom/client'
 import { BloubBot, defaultCycle, type BloubBotRef } from '@norbert_bodziony/bloub'
 
-let bot: BloubBotRef | undefined
-render(
-  () => <BloubBot ref={(value) => { bot = value }} cycle={defaultCycle().blocks} playing />,
-  document.getElementById('app')!
+const bot = createRef<BloubBotRef>()
+createRoot(document.getElementById('app')!).render(
+  <BloubBot ref={bot} cycle={defaultCycle().blocks} playing />
 )
-export const controller = () => bot
+export const controller = () => bot.current
 `
   )
 
@@ -143,17 +150,29 @@ export const controller = () => bot
     [
       '--input-type=module',
       '--eval',
-      "import { BloubBot, BotEngine, defaultCycle } from '@norbert_bodziony/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)"
+      "import { BloubBot, BotEngine, defaultCycle } from '@norbert_bodziony/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)",
     ],
     consumer
   )
 
-  const assets = join(consumer, 'dist', 'assets')
-  const browserBytes = readdirSync(assets)
-    .filter((name) => name.endsWith('.js'))
-    .reduce((total, name) => total + gzipSync(readFileSync(join(assets, name))).length, 0)
-  if (browserBytes > 40_000) {
-    throw new Error(`Consumer JavaScript is too large: ${browserBytes} gzip bytes`)
+  function gzipSize(folder) {
+    const assets = join(consumer, folder, 'assets')
+    return readdirSync(assets)
+      .filter((name) => name.endsWith('.js'))
+      .reduce((total, name) => total + gzipSync(readFileSync(join(assets, name))).length, 0)
+  }
+  // Measure what installing the avatar adds to an existing React application.
+  const browserBytes = gzipSize('dist')
+  writeFileSync(
+    join(source, 'main.tsx'),
+    `import { createRoot } from 'react-dom/client'
+createRoot(document.getElementById('app')!).render(<div />)
+`
+  )
+  run('bunx', ['vite', 'build', '--outDir', 'dist-react'], consumer)
+  const addedBytes = browserBytes - gzipSize('dist-react')
+  if (addedBytes > 40_000) {
+    throw new Error(`Avatar JavaScript is too large: ${addedBytes} gzip bytes`)
   }
 
   /*
@@ -162,13 +181,10 @@ export const controller = () => bot
    */
   writeFileSync(
     join(source, 'main.tsx'),
-    `import { render } from '@solidjs/web'
+    `import { createRoot } from 'react-dom/client'
 import { PlushBot } from '@norbert_bodziony/bloub/plush'
 
-render(
-  () => <PlushBot character="nexo" state="thinking" />,
-  document.getElementById('app')!
-)
+createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" state="thinking" />)
 `
   )
   run('bunx', ['tsc', '--noEmit'], consumer)
@@ -184,13 +200,35 @@ render(
     [
       '--input-type=module',
       '--eval',
-      "import { PlushBot, PLUSH_CHARACTERS } from '@norbert_bodziony/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)"
+      "import { PlushBot, PLUSH_CHARACTERS } from '@norbert_bodziony/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)",
+    ],
+    consumer
+  )
+
+  run(
+    'node',
+    [
+      '--input-type=module',
+      '--eval',
+      `
+    import { createElement } from 'react'
+    import { renderToString } from 'react-dom/server'
+    import { BloubBot } from '@norbert_bodziony/bloub'
+    import { PlushBot } from '@norbert_bodziony/bloub/plush'
+    for (const Component of [BloubBot, PlushBot]) {
+      const html = renderToString(createElement(Component, { frozenAt: 1, character: 'nexo' }))
+      if (html.includes('file://')) throw new Error('Local file URL in server markup')
+      if (!html.includes('<svg') || !html.includes('role="img"')) throw new Error('Missing server avatar')
+    }
+    const plush = renderToString(createElement(PlushBot, { character: 'nexo', assetBase: '/images/' }))
+    if (!plush.includes('/images/nexo-corps.webp')) throw new Error('Missing public plush URL')
+  `,
     ],
     consumer
   )
 
   console.log(
-    `bloub tarball with solid-js@${solidVersion}: ${packed.size} bytes, ${packed.entryCount} files; consumer JS: ${browserBytes} gzip bytes`
+    `bloub tarball with React@${reactVersion}: ${packed.size} bytes, ${packed.entryCount} files; consumer JS: ${browserBytes} gzip bytes (${addedBytes} for the avatar)`
   )
 } finally {
   rmSync(temporary, { recursive: true, force: true })

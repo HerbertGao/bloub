@@ -1,11 +1,23 @@
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
-import type { JSX } from '@solidjs/web'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react'
 import BloubBot, { type BotLayerContext } from '../components/BloubBot.js'
 import { BotEngine, type Look } from '../bot/engine.js'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, type BotExpression, type ExpressionId } from '../bot/expressions.js'
+import {
+  DEFAULT_EXPRESSION,
+  EXPRESSION_BY_ID,
+  type BotExpression,
+  type ExpressionId,
+} from '../bot/expressions.js'
 import { NOTIF_BLUE } from '../bot/decor.js'
 import { COLOR_BY_ID, SHAPE_BY_ID } from '../bot/skins.js'
-import type { Block } from '../bot/cycles.js'
 import type { GazeScript } from '../ui/gaze.js'
 import { ASSET_URLS } from './assets.js'
 import {
@@ -16,9 +28,8 @@ import {
   type PlushCharacterId,
   type PlushPad,
   type PlushShapeId,
-  type PlushState
+  type PlushState,
 } from './catalogue.js'
-import type { PlushPassage } from './body.js'
 import PlushLayer from './layer.js'
 import {
   EMERGE,
@@ -34,10 +45,10 @@ import {
   morphOf,
   padFadeToggle,
   type DotsTrack,
-  type PadFade
+  type PadFade,
 } from './motion.js'
 import { tinted } from './tint.js'
-import { DEFAULT_TRANSITION, DUREE, rendu as etapeA, type PlushTransition } from './transition.js'
+import { DEFAULT_TRANSITION, DUREE, rendu, type PlushTransition } from './transition.js'
 
 export interface PlushBotProps {
   /** un des six personnages : corps, couleur, yeux et visage cuits. Prioritaire sur `shape`. */
@@ -90,269 +101,209 @@ export interface PlushBotProps {
    */
   assetBase?: string
   ariaLabel?: string
+  className?: string
   class?: string
-  style?: JSX.CSSProperties | string
+  style?: CSSProperties | string
 }
 
-/** le cycle d'un seul bloc : la peluche ne joue pas de montage, elle suit `state` */
-const BLOC = 2.4
+interface Corps {
+  key: string
+  url: string | null
+  shape: string
+  pads: readonly [PlushPad, PlushPad]
+  face: BotExpression | null
+}
 
-/**
- * Une peluche : `BloubBot` avec le rendu de feutre branche dans `layer`. Le moteur, les
- * yeux, le clignement et les transitions sont les siens ; cette enveloppe ne fait que
- * traduire les props et dater l'entree dans `thinking`.
- */
+const genericPads = [GENERIC_PAD, GENERIC_PAD] as const
+const neutral = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
+
+function view(body: Corps) {
+  return { url: body.url, radii: SHAPE_BY_ID.get(body.shape)?.radii ?? [] }
+}
+
+function useTint(url: string, hex: string | null) {
+  const [result, setResult] = useState<{ url: string; hex: string; image: string | null }>()
+  useEffect(() => {
+    if (!hex) return
+    let current = true
+    const finish = (image: string | null) => {
+      if (current) setResult({ url, hex, image })
+    }
+    void tinted(url, hex).then(finish, () => finish(null))
+    return () => {
+      current = false
+    }
+  }, [url, hex])
+  if (!hex) return url
+  return result?.url === url && result.hex === hex ? result.image : undefined
+}
+
+function track(on: boolean): DotsTrack {
+  return on ? { ...NO_DOTS, from: 1, on: true } : NO_DOTS
+}
+
+// Bundled assets resolve to file: URLs in Node. Use the same placeholder
+// during server rendering and hydration, unless a public base was supplied.
+const subscribeToClient = () => () => {}
+const clientSnapshot = () => true
+const serverSnapshot = () => false
+
 export default function PlushBot(props: PlushBotProps) {
-  const character = createMemo(() => (props.character ? (PLUSH_CHARACTER_BY_ID.get(props.character) ?? null) : null))
-  const href = (file: string) => (props.assetBase ? `${props.assetBase}${file}` : (ASSET_URLS[file] ?? ''))
+  const { state = 'idle', transition = DEFAULT_TRANSITION, assetBase, expression } = props
+  const client = useSyncExternalStore(subscribeToClient, clientSnapshot, serverSnapshot)
+  const assetsReady = client || Boolean(assetBase)
+  const frozen = props.frozenAt !== undefined
+  const character = props.character ? PLUSH_CHARACTER_BY_ID.get(props.character) : undefined
+  const shape = character?.shape ?? props.shape ?? 'cercle'
+  const color = props.color ?? 'encre'
+  const ink =
+    character?.ink ?? COLOR_BY_ID.get(color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(color) ? color : '#0a0a0c')
+  const href = useCallback(
+    (file: string) => (assetBase ? `${assetBase}${file}` : (ASSET_URLS[file] ?? '')),
+    [assetBase]
+  )
+  const source = href(character?.body ?? shapeBody(props.shape ?? 'cercle'))
+  const url = useTint(source, character ? null : ink)
+  const dot = useTint(href(BALL), ink)
+  const notif = useTint(href(BALL), NOTIF_BLUE)
+  const requested = useMemo<Corps>(
+    () => ({
+      key: `${character ? '' : ink}|${source}`,
+      url: url ?? null,
+      shape,
+      pads: character?.pads ?? genericPads,
+      face: character?.face ?? null,
+    }),
+    [character, ink, shape, source, url]
+  )
 
-  const ink = createMemo(() => {
-    const c = character()
-    if (c) return c.ink
-    const color = props.color ?? 'encre'
-    return COLOR_BY_ID.get(color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(color) ? color : '#0a0a0c')
-  })
-  const shape = createMemo(() => character()?.shape ?? props.shape ?? 'cercle')
-  /*
-   * Jamais `null` : le moteur passe d'un visage nul a un visage sans fondu (il n'a rien
-   * depuis quoi glisser), la premiere expression demandee a une forme sauterait.
-   */
-  const neutre = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
-  const state = () => props.state ?? 'idle'
-  const transition = () => props.transition ?? DEFAULT_TRANSITION
+  const context = useRef<BotLayerContext | null>(null)
+  const ready = useCallback((ctx: BotLayerContext) => {
+    context.current = ctx
+  }, [])
+  const [passage, setPassage] = useState(() => ({ avant: requested, apres: requested, debut: -Infinity }))
+  const [switched, setSwitched] = useState(true)
+  const body = switched ? passage.apres : passage.avant
 
-  /*
-   * Le corps demande : son image, la forme que le moteur lui donne, les patins et le
-   * visage propre. Il ne va au moteur qu'a travers un PASSAGE (`body.tsx`) : pendant un
-   * `flip` ou un `pop`, le moteur garde l'ancienne forme jusqu'a ce que le corps change a
-   * l'ecran, et les yeux restent sur le corps qu'on voit.
-   */
-  interface Corps {
-    clef: string
-    url: string | null
-    shape: string
-    pads: readonly [PlushPad, PlushPad]
-    face: BotExpression | null
-  }
-  const demande = createMemo(() => {
-    const c = character()
-    const source = c ? { url: href(c.body), hex: null } : { url: href(shapeBody(shape() as PlushShapeId)), hex: ink() }
-    return {
-      clef: `${source.hex ?? ''}|${source.url}`,
-      source,
-      shape: shape(),
-      pads: c?.pads ?? ([GENERIC_PAD, GENERIC_PAD] as const),
-      face: c?.face ?? null
+  // Keep the old face until the visible side changes. While a transition is running
+  // the latest request waits, superseding any intermediate colours or characters.
+  useLayoutEffect(() => {
+    if (url === undefined || (passage.apres.key === requested.key && passage.apres.url === url)) return
+    const ctx = context.current
+    if (!ctx || frozen || !passage.apres.url || transition === 'cut') {
+      setPassage({ avant: requested, apres: requested, debut: -Infinity })
+      setSwitched(true)
+    } else if (passage.debut === -Infinity) {
+      ctx.hold(DUREE[transition])
+      setPassage({ avant: passage.apres, apres: requested, debut: ctx.clock() })
+      setSwitched(rendu(transition, 0).bascule)
     }
-  })
-  const vers = (c: Corps) => ({ url: c.url, radii: SHAPE_BY_ID.get(c.shape)?.radii ?? [] })
+  }, [url, requested, passage, frozen, transition])
+  const step = useCallback(({ bascule, fini }: { bascule: boolean; fini: boolean }) => {
+    setSwitched(bascule)
+    if (fini)
+      setPassage((p) => (p.debut === -Infinity ? p : { avant: p.apres, apres: p.apres, debut: -Infinity }))
+  }, [])
 
-  const premier: Corps = untrack(() => {
-    const { source, ...d } = demande()
-    return { ...d, url: null }
-  })
-  const [passage, setPassage] = createSignal({ avant: premier, apres: premier, debut: -Infinity })
-  /** le cote du passage que le moteur montre */
-  const [bascule, setBascule] = createSignal(true)
-  /** un corps arrive pendant une transition : il attend qu'elle finisse, le dernier gagne */
-  let attente: Corps | null = null
-  let enCours = false
-  let context: BotLayerContext | null = null
+  const base = body.face ?? neutral
+  const face = useMemo(
+    () =>
+      faceOf(state, base) ??
+      (typeof expression === 'string' ? (EXPRESSION_BY_ID.get(expression) ?? neutral) : (expression ?? base)),
+    [state, base, expression]
+  )
+  const pads = useMemo(
+    () => (state === 'failed' ? failedPads(body.pads, base) : body.pads),
+    [state, body.pads, base]
+  )
 
-  function arrive(corps: Corps) {
-    const p = untrack(passage)
-    if (p.apres.clef === corps.clef) {
-      // le meme corps, dont l'image vient d'etre prete : pas de transition
-      attente = null
-      setPassage({ avant: p.avant.clef === corps.clef ? corps : p.avant, apres: corps, debut: p.debut })
-      return
-    }
-    if (enCours && untrack(transition) !== 'cut') {
-      attente = corps
-      return
-    }
-    attente = null
-    const instant =
-      !context || untrack(() => props.frozenAt) !== undefined || p.apres.url === null || untrack(transition) === 'cut'
-    if (instant) {
-      setPassage({ avant: corps, apres: corps, debut: -Infinity })
-      setBascule(true)
-      return
-    }
-    enCours = true
-    context!.hold(DUREE[untrack(transition)])
-    setPassage({ avant: p.apres, apres: corps, debut: context!.clock() })
-    setBascule(etapeA(untrack(transition), 0).bascule)
-  }
-  function etape(step: { bascule: boolean; fini: boolean }) {
-    setBascule(step.bascule)
-    if (!step.fini) return
-    enCours = false
-    if (attente) arrive(attente)
-  }
-
-  const cote = () => {
-    const p = passage()
-    return bascule() ? p.apres : p.avant
-  }
-  const expression = createMemo<BotExpression>(() => {
-    const impose = faceOf(state(), cote().face ?? neutre)
-    if (impose) return impose
-    const value = props.expression
-    if (value === undefined) return cote().face ?? neutre
-    return typeof value === 'string' ? (EXPRESSION_BY_ID.get(value) ?? neutre) : value
-  })
-  // `failed` donne aux deux yeux le patin de l'oeil le plus ouvert, comme a son visage
-  const padsOf = (s: PlushState) => (s === 'failed' ? failedPads(cote().pads, cote().face ?? neutre) : cote().pads)
-  const pads = createMemo(() => padsOf(state()))
-  /*
-   * Les deux gelules de chaque patin, chargees d'avance : un oeil n'en montre qu'une, et passe a
-   * l'autre quand une expression le fait passer de couche a debout. Pas encore chargee, elle
-   * laissait l'oeil vide le temps de son arrivee. Les images sont gardees tant que le bot vit.
-   */
-  const prechargees = new Set<HTMLImageElement>()
-  createEffect(
-    () => cote().pads.flatMap((p) => [href(p.images.x), href(p.images.y)]).join('|'),
-    (clef) => {
-      if (typeof Image === 'undefined') return
-      prechargees.clear()
-      for (const url of clef.split('|')) {
-        if (!url) continue
-        const img = new Image()
-        img.src = url
-        prechargees.add(img)
+  useEffect(() => {
+    if (typeof Image === 'undefined') return
+    const images = new Set<HTMLImageElement>()
+    for (const pad of body.pads) {
+      for (const file of [pad.images.x, pad.images.y]) {
+        const image = new Image()
+        image.src = href(file)
+        images.add(image)
       }
     }
-  )
-  onCleanup(() => prechargees.clear())
-  const vue = createMemo<PlushPassage>(() => {
-    const p = passage()
-    return { avant: vers(p.avant), apres: vers(p.apres), debut: p.debut }
-  })
+    return () => images.clear()
+  }, [body.pads, href])
 
-  /*
-   * Images : le corps d'un personnage tel quel ; une forme grise et la boule teintes une
-   * fois, en tache de fond. Une reponse en retard (la couleur a change entre-temps) est
-   * ignoree : seul le dernier jeton ecrit.
-   */
-  const [dot, setDot] = createSignal<string | null>(null)
-  const [notif, setNotif] = createSignal<string | null>(null)
-  let vivant = true
-  onCleanup(() => {
-    vivant = false
-  })
-  function teinture(source: () => { url: string; hex: string | null }, set: (v: string | null) => void) {
-    let jeton = 0
-    createEffect(
-      () => {
-        const { url, hex } = source()
-        return `${hex ?? ''}|${url}`
-      },
-      (clef) => {
-        const [hex, url] = clef.split('|') as [string, string]
-        const n = ++jeton
-        if (!hex) return void set(url)
-        if (typeof document === 'undefined') return
-        tinted(url, hex).then(
-          (v) => vivant && n === jeton && set(v),
-          () => vivant && n === jeton && set(null)
-        )
+  const previous = useRef(state)
+  const lastLook = useRef<Look>(lookOf(state))
+  const [gaze, setGaze] = useState<GazeScript>(() => () => lookOf(state))
+  const [dots, setDots] = useState(() => track(state === 'thinking'))
+  const [zs, setZs] = useState(() => track(state === 'asleep'))
+  const [padFade, setPadFade] = useState<PadFade>(NO_PAD_FADE)
+  useLayoutEffect(() => {
+    const ctx = context.current
+    if (!ctx) return
+    const before = previous.current
+    const t = ctx.clock()
+    if (state !== before) {
+      const script = enter(lastLook.current, state)
+      setGaze(() => (time: number) => (lastLook.current = script(time)))
+      if (!frozen && (before === 'failed') !== (state === 'failed')) {
+        const from = before === 'failed' ? failedPads(body.pads, base) : body.pads
+        setPadFade((fade) => padFadeToggle(fade, from, t))
       }
-    )
-  }
-  // le corps : la clef porte la source, le reste de la demande est lu a l'arrivee
-  teinture(
-    () => demande().source,
-    (url) => {
-      const { source, ...d } = untrack(demande)
-      arrive({ ...d, url })
+      setDots((current) => dotsToggle(current, state === 'thinking', t, state))
+      setZs((current) => dotsToggle(current, state === 'asleep', t, state))
+      previous.current = state
     }
-  )
-  teinture(() => ({ url: href(BALL), hex: ink() }), setDot)
-  teinture(() => ({ url: href(BALL), hex: NOTIF_BLUE }), setNotif)
+    ctx.hold(Math.max(morphOf(state), state === 'failed' ? SHAKE : 0, EMERGE, BotEngine.SHAPE_MORPH))
+  }, [state, frozen, body.pads, base, assetsReady])
 
-  /*
-   * Le regard. Toujours un script (jamais `null`) : chaque changement repart du DERNIER
-   * regard rendu et glisse vers le suivant avec le morph de l'etat d'arrivee, donc il ne
-   * saute pas, meme en plein fondu.
-   */
-  const depart = lookOf(untrack(state))
-  let rendu: Look = depart
-  // dans un objet : un signal qui recoit une fonction la prendrait pour un calcul
-  const trace = (script: GazeScript) => ({ run: (t: number) => (rendu = script(t)) })
-  const [gaze, setGaze] = createSignal(trace(() => depart))
-  createEffect(state, (s, previous) => {
-    if (previous === undefined) return
-    setGaze(trace(enter(rendu, s)))
-  })
-
-  /* Les points de `thinking`, dates sur l'horloge du bot (`context.clock`). */
-  // un bot monte en `thinking` a deja ses points : pleins, pulsation datee de 0
-  const [dots, setDots] = createSignal<DotsTrack>(
-    untrack(state) === 'thinking' ? { ...NO_DOTS, from: 1, on: true } : NO_DOTS
+  const visible = useMemo(
+    () => ({
+      avant: view(passage.avant),
+      apres: view(passage.apres),
+      debut: passage.debut,
+    }),
+    [passage]
   )
-  // les « z » de `asleep`, sur le meme modele
-  const [zs, setZs] = createSignal<DotsTrack>(
-    untrack(state) === 'asleep' ? { ...NO_DOTS, from: 1, on: true } : NO_DOTS
-  )
-  // le fondu des patins a l'entree de `failed` et a sa sortie
-  const [padFade, setPadFade] = createSignal<PadFade>(NO_PAD_FADE)
-  createEffect(state, (s, previous) => {
-    if (!context || previous === undefined || (s === 'failed') === (previous === 'failed')) return
-    if (untrack(() => props.frozenAt) !== undefined) return
-    const avant = untrack(() => padsOf(previous))
-    setPadFade((fade) => padFadeToggle(fade, avant, context!.clock()))
-  })
-  createEffect(state, (s) => {
-    if (!context) return
-    // ce qui entre avec l'etat (regard, « non », points, z, patins) court au plus ceci
-    context.hold(Math.max(morphOf(s), s === 'failed' ? SHAKE : 0, EMERGE, BotEngine.SHAPE_MORPH))
-    setDots((track) => dotsToggle(track, s === 'thinking', context!.clock(), s))
-    setZs((track) => dotsToggle(track, s === 'asleep', context!.clock(), s))
-  })
-
-  const cycle: Block[] = untrack(() => [{ state: engineState(state()), duration: BLOC }])
 
   return (
     <BloubBot
       size={props.size}
-      shape={cote().shape}
-      color={ink()}
-      expression={expression()}
-      state={engineState(state())}
-      cycle={cycle}
+      shape={body.shape}
+      color={ink}
+      expression={face}
+      state={engineState(state)}
       fps={props.fps}
       autoPause={props.autoPause}
       paused={props.paused}
       frozenAt={props.frozenAt}
-      // le pointeur remplacerait le script : ni les points, ni le sommeil, ni le « non » ne tiendraient
-      follow={props.follow && (state() === 'idle' || state() === 'wink' || state() === 'wide' || state() === 'notify')}
-      gaze={gaze().run}
+      follow={
+        props.follow && (state === 'idle' || state === 'wink' || state === 'wide' || state === 'notify')
+      }
+      gaze={gaze}
       initialPhase={props.initialPhase}
       ariaLabel={props.ariaLabel ?? 'Animated plush Bloub avatar'}
-      class={props.class}
+      className={props.className ?? props.class}
       style={props.style}
-      layer={(ctx) => {
-        context = ctx
-        return (
+      layer={(ctx) =>
+        assetsReady ? (
           <PlushLayer
             context={ctx}
-            passage={vue()}
-            transition={transition()}
-            frozen={props.frozenAt !== undefined}
-            onStep={etape}
+            onReady={ready}
+            passage={visible}
+            transition={transition}
+            frozen={frozen}
+            onStep={step}
             size={props.size}
-            pads={pads()}
+            pads={pads}
             eyeScale={props.eyeScale}
-            padFade={padFade()}
+            padFade={padFade}
             padHref={href}
-            dot={dot()}
-            notif={notif()}
-            dots={dots()}
-            zs={zs()}
+            dot={dot ?? null}
+            notif={notif ?? null}
+            dots={dots}
+            zs={zs}
           />
-        )
-      }}
+        ) : null
+      }
     />
   )
 }

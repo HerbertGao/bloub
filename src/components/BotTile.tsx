@@ -1,4 +1,4 @@
-import type { JSX } from '@solidjs/web'
+import { type MouseEventHandler } from 'react'
 import BloubBot from './BloubBot'
 import { DEFAULT_EXPRESSION } from '@/bot/expressions'
 import { DEFAULT_COLOR, DEFAULT_SHAPE } from '@/bot/skins'
@@ -13,14 +13,14 @@ export interface BotTileProps {
   color?: string
   expression?: string
   size?: number
-  onClick?: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent>
+  onClick?: MouseEventHandler<HTMLButtonElement>
 }
 
 export default function BotTile(props: BotTileProps) {
   return (
     <button
       type="button"
-      class={`flex cursor-pointer flex-col items-center rounded-xl border-2 p-1 transition ${
+      className={`flex cursor-pointer flex-col items-center rounded-xl border-2 p-1 transition ${
         props.selected ? 'border-[var(--ink)]' : 'border-transparent hover:border-[var(--line)]'
       }`}
       aria-label={props.label}
@@ -36,7 +36,7 @@ export default function BotTile(props: BotTileProps) {
         frozenAt={props.frozenAt}
         ariaLabel={props.label}
       />
-      <span class="text-center text-xs leading-tight text-[var(--muted)]">{props.label}</span>
+      <span className="text-center text-xs leading-tight text-[var(--muted)]">{props.label}</span>
     </button>
   )
 }

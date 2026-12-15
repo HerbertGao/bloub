@@ -1,6 +1,6 @@
 import { cpSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
-import solid from '@solidjs/vite-plugin'
+import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 /*
@@ -29,7 +29,7 @@ export const imagesPeluche = (copie: boolean): Plugin => ({
 
 export default defineConfig({
   publicDir: false,
-  plugins: [solid(), imagesPeluche(true)],
+  plugins: [react(), imagesPeluche(true)],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
   },
@@ -47,7 +47,7 @@ export default defineConfig({
       fileName: (_format, name) => `${name}.js`
     },
     rollupOptions: {
-      external: [/^@solidjs\/web(?:\/|$)/, /^solid-js(?:\/|$)/],
+      external: [/^react(?:\/|$)/, /^react-dom(?:\/|$)/],
       output: { chunkFileNames: 'chunks/[name]-[hash].js' }
     }
   }

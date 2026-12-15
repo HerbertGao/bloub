@@ -75,3 +75,25 @@ export function ticksFor(total: number, scale: number): Array<{ t: number; major
  * la piste defile, elle n'affiche jamais tout.
  */
 const MAX_TICKS = 2000
+
+// Only the time labels and playhead subscribe to frame updates. Editing a block
+// still goes through React, without re-rendering every thumbnail on every tick.
+export function createPosition() {
+  let elapsed = 0
+  const listeners = new Set<() => void>()
+  return {
+    read: () => elapsed,
+    set(value: number) {
+      elapsed = value
+      for (const notify of listeners) notify()
+    },
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      return () => {
+        listeners.delete(notify)
+      }
+    },
+  }
+}
+
+export type Position = ReturnType<typeof createPosition>

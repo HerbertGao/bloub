@@ -1,10 +1,10 @@
 import { fileURLToPath, URL } from 'node:url'
-import solid from '@solidjs/vite-plugin'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   /*
-   * Le plugin Solid compile les composants utilises par les tests DOM. Le rendu exporte
+   * Le plugin React compile les composants utilises par les tests DOM. Le rendu exporte
    * doit etre celui du composant, pas un second dessin monte a cote.
    *
    * Il ne change rien aux autres : `src/bot/` n'importe aucun composant, et l'environnement
@@ -12,7 +12,7 @@ export default defineConfig({
    * a besoin (`// @vitest-environment happy-dom`). C'est ce qui garde la suite a quelques
    * secondes.
    */
-  plugins: [solid()],
+  plugins: [react()],
   resolve: {
     conditions: ['browser'],
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }

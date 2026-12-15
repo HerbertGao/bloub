@@ -1,11 +1,11 @@
 import { fileURLToPath, URL } from 'node:url'
-import solid from '@solidjs/vite-plugin'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { imagesPeluche } from './vite.lib.config.ts'
 
 export default defineConfig({
   publicDir: false,
-  plugins: [solid({ ssr: true }), imagesPeluche(false)],
+  plugins: [react(), imagesPeluche(false)],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
   },
@@ -16,7 +16,7 @@ export default defineConfig({
     ssr: true,
     rollupOptions: {
       input: { index: 'src/index.ts', plush: 'src/plush/index.ts' },
-      external: [/^@solidjs\/web(?:\/|$)/, /^solid-js(?:\/|$)/],
+      external: [/^react(?:\/|$)/, /^react-dom(?:\/|$)/],
       output: {
         entryFileNames: (chunk) => (chunk.name === 'index' ? 'server.js' : `${chunk.name}-server.js`),
         chunkFileNames: 'chunks/[name]-server-[hash].js'
