@@ -5,7 +5,7 @@ import type { StateId } from './states.js'
 interface Block {
   /** State displayed during this block. */
   state: StateId
-  /** Length of the block in seconds, including its entry transition. */
+  /** Positive length in seconds, including the entry transition. */
   duration: number
 }
 
@@ -40,7 +40,7 @@ function defaultCycle(): Cycle {
 }
 
 /** Return the combined duration of all blocks in seconds. */
-function totalDuration(blocks: Block[]): number {
+function totalDuration(blocks: readonly Block[]): number {
   return blocks.reduce((sum, b) => sum + b.duration, 0)
 }
 
@@ -48,7 +48,7 @@ function totalDuration(blocks: Block[]): number {
  * Return the start time of the block at the given zero-based index, in seconds.
  * Pass `blocks.length` to get the total duration.
  */
-function offsetOf(blocks: Block[], index: number): number {
+function offsetOf(blocks: readonly Block[], index: number): number {
   let acc = 0
 
   for (let i = 0; i < index && i < blocks.length; i++) {
@@ -66,7 +66,7 @@ function offsetOf(blocks: Block[], index: number): number {
  * @returns The zero-based block index and elapsed seconds within that block.
  * Both values are zero if the cycle is empty or its total duration is nonpositive.
  */
-function blockAt(blocks: Block[], t: number): { index: number; elapsed: number } {
+function blockAt(blocks: readonly Block[], t: number): { index: number; elapsed: number } {
   const total = totalDuration(blocks)
 
   if (!blocks.length || total <= 0) {

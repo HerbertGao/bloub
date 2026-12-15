@@ -29,7 +29,7 @@ interface BotShape {
   /** Shape ID accepted by the `shape` prop of both avatar components. */
   id: ShapeId
   /** 64 radii in body units, sampled clockwise from the positive x-axis at equal angles. */
-  radii: number[]
+  readonly radii: readonly number[]
 }
 
 /** Name of a built-in palette color. */
@@ -150,7 +150,7 @@ const octopus = normalize(
 const capsule = profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0)
 
 /** Built-in resting shapes with matching sample positions for smooth transitions. */
-const SHAPES: BotShape[] = [
+const SHAPES: readonly BotShape[] = [
   {
     id: 'circle',
     radii: Array.from({ length: PROFILE_SAMPLES }, () => 1),
@@ -216,7 +216,7 @@ const SHAPE_BY_ID = new Map<string, BotShape>(SHAPES.map((s) => [s.id, s]))
 const DEFAULT_SHAPE = 'circle'
 
 /** Built-in palette shared by the flat avatar and custom plush shapes. */
-const COLORS: BotColor[] = [
+const COLORS: readonly BotColor[] = [
   { id: 'ink', hex: '#0a0a0c' },
   { id: 'brown', hex: '#8b5e3c' },
   { id: 'red', hex: '#e8483f' },

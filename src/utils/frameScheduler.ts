@@ -5,7 +5,7 @@ type Cadence = {
   listeners: Set<FrameListener>
   raf: number
   sleeping: boolean
-  last: number
+  last: number | undefined
   clock: number
   drawn: number
 }
@@ -28,7 +28,7 @@ function getCadence(key: number): Cadence {
       listeners: new Set(),
       raf: 0,
       sleeping: false,
-      last: 0,
+      last: undefined,
       clock: 0,
       drawn: -Infinity,
     }
@@ -55,7 +55,7 @@ function wake(cadence: Cadence) {
 
 function tick(cadence: Cadence, ms: number) {
   const { budget } = cadence
-  const dt = cadence.last ? Math.min((ms - cadence.last) / 1000, 0.064 + budget) : 0
+  const dt = cadence.last !== undefined ? Math.min((ms - cadence.last) / 1000, 0.064 + budget) : 0
   cadence.last = ms
   cadence.clock += dt
 

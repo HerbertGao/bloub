@@ -222,7 +222,7 @@ describe('arrival spin', () => {
 
 describe('gaze stability', () => {
   function eyeY(m: BotEngine) {
-    return +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,-?[\d.]+,(-?[\d.]+)/.exec(m.sample(1).eyes[0]!.matrix)![1]!
+    return m.sample(1).eyes[0]!.coefficients[5]
   }
 
   it('keeps eyes level when changing moods', () => {

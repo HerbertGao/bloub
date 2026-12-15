@@ -184,9 +184,7 @@ describe('custom shapes', () => {
       expect(f.eyes).toHaveLength(2)
 
       for (const eye of f.eyes) {
-        const parts = /matrix\(([^)]+)\)/.exec(eye.matrix)![1]!.split(',').map(Number)
-        const ex = parts[4]!
-        const ey = parts[5]!
+        const [, , , , ex, ey] = eye.coefficients
         const edge = radiusAtAngle(radii(id), Math.atan2(ey, ex)) * 100
 
         expect(Math.hypot(ex, ey)).toBeLessThan(edge)
@@ -259,7 +257,7 @@ describe('states', () => {
 
 describe('pointer tracking', () => {
   function eyeX(e: BotEngine, t: number) {
-    return +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
+    return e.sample(t).eyes[0]!.coefficients[4]
   }
 
   function amplitude(e: BotEngine, from: number, to: number) {
@@ -513,7 +511,7 @@ describe('gaze robustness', () => {
 
   it('retains subtle motion without pointer input', () => {
     function eyeX(e: BotEngine, t: number) {
-      return +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
+      return e.sample(t).eyes[0]!.coefficients[4]
     }
 
     function amplitude(e: BotEngine) {
@@ -603,11 +601,7 @@ describe('interrupted transitions', () => {
 
       distances.push({
         t,
-        d: e.sample(t).eyes.map((y) => {
-          const n = y.matrix.match(/-?\d+\.?\d*/g)!.map(Number)
-
-          return Math.hypot(n[4]!, n[5]!)
-        }),
+        d: e.sample(t).eyes.map(({ coefficients: [, , , , x, y] }) => Math.hypot(x, y)),
       })
     }
 
@@ -668,11 +662,7 @@ describe('interrupted transitions', () => {
     const EPS = 1e-4
 
     function centers(e: BotEngine, t: number) {
-      return e.sample(t).eyes.flatMap((y) => {
-        const n = y.matrix.match(/-?\d+\.?\d*(e-?\d+)?/g)!.map(Number)
-
-        return [n[4]!, n[5]!]
-      })
+      return e.sample(t).eyes.flatMap(({ coefficients: [, , , , x, y] }) => [x, y])
     }
 
     const sequences: StateId[][] = [
@@ -727,11 +717,7 @@ describe('interrupted expression changes', () => {
   const EPS = 1e-4
 
   function centers(e: BotEngine, t: number) {
-    return e.sample(t).eyes.flatMap((y) => {
-      const n = y.matrix.match(/-?\d+\.?\d*(e-?\d+)?/g)!.map(Number)
-
-      return [n[4]!, n[5]!, y.w, y.h]
-    })
+    return e.sample(t).eyes.flatMap(({ coefficients: [, , , , x, y], w, h }) => [x, y, w, h])
   }
 
   function gap(a: number[], b: number[]) {

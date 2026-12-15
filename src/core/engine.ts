@@ -2,7 +2,7 @@ import { arcRender } from './decor.js'
 import type { ArcRender, DotRender } from './decor.js'
 import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression, blendFace } from './expressions.js'
 import type { BotExpression } from './expressions.js'
-import { eyeOffset, projectEyes } from './eyeFit.js'
+import { eyeOffset, eyeVisibility, projectEyes } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2 } from './math.js'
 import { blend, capsulePath, closedPath, radiusAtAngle, toPoints } from './contour.js'
@@ -36,7 +36,7 @@ interface RenderedEye {
 /** Drawing instructions for one sample of the animation. Positions and sizes use SVG units. */
 interface BotFrame {
   /** SVG path data for the body outline, computed on first access. */
-  bodyPath: string
+  readonly bodyPath: string
   /** Opacity of the body from 0 to 1. */
   bodyAlpha: number
   /** Visible eyes in drawing order. Eyes facing away from the viewer are omitted. */
@@ -125,8 +125,7 @@ function progress(now: number, at: number) {
   return easings.easeOutQuint(clamp((now - at) / BotEngine.SHAPE_MORPH))
 }
 
-// A blended profile has no entry in the eye fit table. Keep the original
-// profiles and their weights so changing the face or state still uses the right offsets.
+// Keep source profiles and weights so interrupted morphs can reuse cached eye corrections.
 function retarget<T>(track: Morph<T>, to: T, now: number, visible: T) {
   if (track.to === to) {
     return
@@ -176,6 +175,7 @@ function morphOffset<T>(track: Morph<T>, now: number, read: (value: T) => Point)
 
 function blendPose(a: Pose, b: Pose, t: number, turnOffset: number): Pose {
   const out = 1 - t
+  const badge = a.notif ?? b.notif
 
   return {
     sil: blend(a.sil, b.sil, t, turnOffset),
@@ -192,7 +192,13 @@ function blendPose(a: Pose, b: Pose, t: number, turnOffset: number): Pose {
       ...a.arcs.map((r, i) => ({ ...r, id: `a${i}`, opacity: r.opacity * out })),
       ...b.arcs.map((r) => ({ ...r, id: `b${r.id}`, opacity: r.opacity * t })),
     ],
-    notif: t < 0.5 ? a.notif : b.notif,
+    notif: badge
+      ? {
+          ...badge,
+          r: lerp(a.notif?.r ?? 0, b.notif?.r ?? 0, t),
+          notch: lerp(a.notif?.notch ?? 0, b.notif?.notch ?? 0, t),
+        }
+      : null,
     dotsBehind: t < 0.5 ? a.dotsBehind : b.dotsBehind,
   }
 }
@@ -227,7 +233,7 @@ class BotEngine {
   private turnOffset = 0
 
   private pts: Point[] = []
-  private shape: Morph<number[]>
+  private shape: Morph<readonly number[]>
   private expression: Morph<BotExpression>
 
   private look: Look = NO_LOOK
@@ -252,7 +258,7 @@ class BotEngine {
   constructor(
     scale = 100,
     initial: StateId = 'idle',
-    shape: number[] | null = null,
+    shape: readonly number[] | null = null,
     expression: BotExpression | null = null,
   ) {
     this.scale = scale
@@ -276,11 +282,11 @@ class BotEngine {
    * Change the base shape at `now` seconds (default 0). Pass `null` to use the state's own shape.
    * Reuse radius arrays to share eye placement corrections between avatars.
    */
-  setShape(radii: number[] | null, now = 0) {
+  setShape(radii: readonly number[] | null, now = 0) {
     retarget(this.shape, radii ?? CIRCLE, now, this.shapeAtTime(now))
   }
 
-  private shapeAtTime(now: number): number[] {
+  private shapeAtTime(now: number): readonly number[] {
     const { from, to, at } = this.shape
 
     if (now - at >= BotEngine.SHAPE_MORPH) {
@@ -324,7 +330,7 @@ class BotEngine {
     return lerpLook(this.lookPrev, this.look, easings.easeOutQuint(clamp(k)))
   }
 
-  private posed(def: StateDef, t: number, shape: number[], expr: BotExpression): Pose {
+  private posed(def: StateDef, t: number, shape: readonly number[], expr: BotExpression): Pose {
     let pose = def.pose(t)
 
     if (def.baseBody && shape !== CIRCLE) {
@@ -395,7 +401,7 @@ class BotEngine {
     this.blinkAt = -Infinity
   }
 
-  private origin(now: number, shape: number[], expr: BotExpression): Pose | null {
+  private origin(now: number, shape: readonly number[], expr: BotExpression): Pose | null {
     if (this.frozenStart) {
       return this.frozenStart
     }
@@ -537,8 +543,9 @@ class BotEngine {
 
       for (const i of EYE_SIDES) {
         const e = poses[i]
+        const visibility = eyeVisibility(e.depth)
 
-        if (e.depth <= 0.02) {
+        if (!visibility) {
           continue
         }
 
@@ -559,7 +566,7 @@ class BotEngine {
           matrix: `matrix(${r4(e.a)},${r4(b)},${r4(e.c)},${r4(d)},${r2(x)},${r2(y)})`,
           open: k,
           rest: blinkScale(cfg.open),
-          alpha: pose.eyeAlpha * clamp(e.depth / 0.12),
+          alpha: pose.eyeAlpha * visibility,
         })
       }
     }

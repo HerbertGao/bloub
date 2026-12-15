@@ -26,12 +26,23 @@ function settings(props: BloubBotProps) {
   }
 }
 
+function enterBlock(engine: BotEngine, state: StateId, start: number) {
+  if (state === engine.state) {
+    engine.reset(state, start)
+  } else {
+    engine.setState(state, start)
+  }
+}
+
 // The engine and its clock live for the lifetime of this avatar. Changes from React
 // are applied after commit so an interrupted render never mutates playback.
 function createPlayer(initial: BloubBotProps) {
   let props = settings(initial)
   const phase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
-  const start = blockAt(props.cycle, phase)
+  const start =
+    !initial.cycle && !initial.playing && initial.block === undefined
+      ? { index: 0, elapsed: phase }
+      : blockAt(props.cycle, phase)
   let index = props.block !== undefined && props.cycle[props.block] ? props.block : start.index
   let elapsed = props.elapsed ?? (props.block === undefined ? start.elapsed : 0)
   const firstState = props.state ?? props.cycle[index]?.state ?? 'idle'
@@ -44,22 +55,16 @@ function createPlayer(initial: BloubBotProps) {
 
   // Still frames use a separate engine. They never change the running transition or clock.
   function snapshot(state: StateId, seconds: number, block?: number) {
-    const sample = new BotEngine(BODY_RADIUS, state, props.radii, props.face)
+    const first = block === undefined ? state : props.cycle[0]!.state
+    const sample = new BotEngine(BODY_RADIUS, first, props.radii, props.face)
 
     if (block !== undefined) {
       let at = 0
 
       // Reconstruct the same entry transitions even when short blocks interrupt one another.
-      for (let i = 0; i <= block; i++) {
-        const current = props.cycle[i]!
-
-        if (i === 0 || current.state === sample.state) {
-          sample.reset(current.state, at)
-        } else {
-          sample.setState(current.state, at)
-        }
-
-        at += current.duration
+      for (let i = 1; i <= block; i++) {
+        at += props.cycle[i - 1]!.duration
+        enterBlock(sample, props.cycle[i]!.state, at)
       }
     }
 
@@ -90,6 +95,8 @@ function createPlayer(initial: BloubBotProps) {
     const next = still ?? engine.sample(seconds)
 
     if (!still) {
+      manualState = undefined
+      lastRenderedBlock = -1
       next.eyes = stabilizeEyes(currentFrame.eyes, next.eyes, unitsPerPixel * PIXEL_TOLERANCE)
     }
 
@@ -102,7 +109,7 @@ function createPlayer(initial: BloubBotProps) {
 
   let svg: SVGSVGElement | null = null
   let unsubscribe: (() => void) | undefined
-  let last = 0
+  let last: number | undefined
   let clock = phase
   let blockStart = clock - elapsed
   let lastRenderedBlock = -1
@@ -119,7 +126,7 @@ function createPlayer(initial: BloubBotProps) {
       (props.autoPause === false || (onscreen && document.visibilityState !== 'hidden'))
 
     if (live && !unsubscribe && typeof requestAnimationFrame !== 'undefined') {
-      last = 0
+      last = undefined
       unsubscribe = subscribeFrames(props.fps, tick)
     } else if (!live) {
       halt()
@@ -151,11 +158,7 @@ function createPlayer(initial: BloubBotProps) {
     manualState = undefined
     lastRenderedBlock = -1
 
-    if (engine.state === block.state) {
-      engine.reset(block.state, blockStart)
-    } else {
-      engine.setState(block.state, blockStart)
-    }
+    enterBlock(engine, block.state, blockStart)
 
     if (notify && moved) {
       props.onBlockChange?.(i)
@@ -193,8 +196,10 @@ function createPlayer(initial: BloubBotProps) {
 
   let pointer: { x: number; y: number } | null = null
   let aiming = false
+  let releaseUntil = -Infinity
   let turnSince = 0
   let gazeSince = phase
+  let liveGaze = props.gaze
 
   function onPointerMove(event: PointerEvent) {
     if (event.pointerType === 'touch') {
@@ -213,7 +218,12 @@ function createPlayer(initial: BloubBotProps) {
       return
     }
 
-    engine.setLook(null, clock, TURN_TIME)
+    releaseUntil = clock + TURN_TIME
+
+    if (!props.gaze) {
+      engine.setLook(null, clock, TURN_TIME)
+    }
+
     hold(TURN_TIME)
     aiming = false
   }
@@ -258,17 +268,28 @@ function createPlayer(initial: BloubBotProps) {
   function tick(ms: number) {
     const budget = props.fps && props.fps > 0 ? 1 / props.fps : 0
 
-    const dt = last ? Math.min((ms - last) / 1000, 0.064 + budget) : 0
+    const dt = last !== undefined ? Math.min((ms - last) / 1000, 0.064 + budget) : 0
     last = ms
     clock += dt
 
     const current = props.cycle[index]
 
-    if (props.playing && current && current.duration > 0) {
+    if (props.playing && !props.paused && current && current.duration > 0) {
       elapsed = clock - blockStart
 
       if (elapsed + TIME_EPSILON >= current.duration) {
-        const position = blockAt(props.cycle, offsetOf(props.cycle, index) + elapsed)
+        const { cycle } = props
+        const position = blockAt(cycle, offsetOf(cycle, index) + elapsed)
+
+        // A capped frame can cross several short blocks. Only report the visible one.
+        let at = blockStart + current.duration
+
+        for (let i = (index + 1) % cycle.length; i !== position.index; i = (i + 1) % cycle.length) {
+          const block = cycle[i]!
+          enterBlock(engine, block.state, at)
+          at += block.duration
+        }
+
         seek(position.index, position.elapsed)
       } else {
         props.onElapsedChange?.(elapsed)
@@ -281,7 +302,8 @@ function createPlayer(initial: BloubBotProps) {
       release()
 
       if (props.gaze) {
-        engine.setLook(props.gaze(clock - gazeSince), clock, 0)
+        const remaining = Math.max(0, releaseUntil - clock)
+        engine.setLook(props.gaze(clock - gazeSince), clock, Math.min(remaining, BotEngine.LOOK_MORPH))
       }
     }
 
@@ -321,7 +343,8 @@ function createPlayer(initial: BloubBotProps) {
       halt()
     }
 
-    if (props.gaze !== previous.gaze) {
+    if (props.frozenAt === undefined && props.gaze !== liveGaze) {
+      liveGaze = props.gaze
       updateGaze()
     }
 
@@ -336,12 +359,10 @@ function createPlayer(initial: BloubBotProps) {
 
     const current = blocks[index]
     const selected = props.state ?? current?.state ?? 'idle'
-    const changedState =
-      props.state !== previous.state && (manualState === undefined || props.state !== manualState)
-
-    if (props.state !== previous.state || changedCycle) {
-      manualState = undefined
-    }
+    const echoed =
+      manualState !== undefined && props.state === manualState && props.frozenAt === previous.frozenAt
+    const changedState = props.state !== previous.state && !echoed
+    manualState = undefined
 
     if (changedCycle) {
       lastRenderedBlock = -1
@@ -351,29 +372,49 @@ function createPlayer(initial: BloubBotProps) {
       apply(props.block!)
     } else if (changedCycle && blocks.length && index >= blocks.length) {
       seek(blocks.length - 1)
-    } else if (props.playing && !previous.playing) {
+    } else if (
+      props.playing &&
+      !previous.playing &&
+      current &&
+      (current.state !== engine.state || (props.elapsed !== undefined && props.elapsed !== elapsed))
+    ) {
       apply(index, props.elapsed ?? elapsed)
     } else if (changedCycle && current && current.state !== engine.state) {
       const duration = current.duration
       apply(index, duration > 0 ? phase % duration : 0)
     } else if (changedState && engine.state !== selected) {
-      engine.setState(selected, clock)
+      if (props.frozenAt === undefined) {
+        engine.setState(selected, clock)
+      } else {
+        engine.reset(selected, clock)
+      }
+
       hold(0)
     }
 
+    if (props.playing && (!previous.playing || previous.paused)) {
+      blockStart = clock - elapsed
+    }
+
+    // Changes made in a frozen preview are already fully visible when playback resumes.
+    const morphAt = props.frozenAt === undefined ? clock : clock - BotEngine.SHAPE_MORPH
+
     if (props.radii !== previous.radii) {
-      engine.setShape(props.radii, clock)
+      engine.setShape(props.radii, morphAt)
       hold(0)
     }
 
     const changedFace = !equalContent(props.face, previous.face)
 
     if (changedFace) {
-      engine.setExpression(props.face, clock)
+      engine.setExpression(props.face, morphAt)
       hold(0)
     }
 
-    if (props.paused && !previous.paused) {
+    if (
+      (props.paused && !previous.paused) ||
+      (props.frozenAt === undefined && previous.frozenAt !== undefined)
+    ) {
       hold(0)
     }
 

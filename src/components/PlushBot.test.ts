@@ -343,3 +343,30 @@ describe('plush asset changes', () => {
     expect(dots()).toBe(0)
   })
 })
+
+describe('plush freeze recovery', () => {
+  it('keeps the settled gaze when leaving a preview', async () => {
+    const bot = mountPlush()
+    await bot.render({ character: 'vita' })
+    bot.advance()
+    await bot.render({ character: 'vita', state: 'thinking' })
+    bot.advance()
+    const eye = () => bot.host.querySelector('g[transform*="matrix"]')?.getAttribute('transform')
+    const settled = eye()
+    expect(settled).toBeTruthy()
+    await bot.render({ character: 'vita', state: 'thinking', frozenAt: 1 })
+    await bot.render({ character: 'vita', state: 'thinking' })
+    bot.advance(1)
+    expect(eye()).toBe(settled)
+  })
+
+  it('resumes with the face selected while frozen', async () => {
+    const bot = mountPlush()
+    await bot.render({ character: 'vita', frozenAt: 0 })
+    await bot.render({ character: 'vita', state: 'asleep', frozenAt: 0 })
+    const sleep = bot.host.innerHTML
+    await bot.render({ character: 'vita', state: 'asleep' })
+    bot.advance(1)
+    expect(bot.host.innerHTML).toBe(sleep)
+  })
+})
