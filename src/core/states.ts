@@ -7,7 +7,7 @@ import {
   NOTIF_ANGLE,
   NOTIF_DIST,
   NOTIF_MARGIN,
-  NOTIF_POP,
+  popCurve,
   NOTIF_R,
   RINGS,
   SWOOSH,
@@ -330,9 +330,7 @@ const STATES: StateDef[] = [
     baseFace: false,
     baseBody: true,
     pose: (t) => {
-      const p = clamp(t / 0.45)
-      const pop = 1 + (NOTIF_POP - 1) * Math.sin(p * Math.PI) * (1 - p * 0.35)
-      const r = NOTIF_R * (p < 1 ? pop : 1)
+      const r = NOTIF_R * popCurve(t)
       const a = (NOTIF_ANGLE * Math.PI) / 180
 
       return base({

@@ -3,9 +3,9 @@ import { PROFILE_SAMPLES } from '../core/profiles.js'
 import { HALF_VIEWBOX } from '../core/geometry.js'
 
 interface Warp {
-  loadBodies(before: string, after: string): Promise<void>
+  loadBodies(before: string, after: string, ra: readonly number[], rb: readonly number[]): Promise<void>
 
-  draw(ra: readonly number[], rb: readonly number[], rc: readonly number[], blend: number): void
+  draw(blend: number): void
 
   dispose(): void
 }
@@ -28,7 +28,6 @@ uniform sampler2D ta;
 uniform sampler2D tb;
 uniform float ra[N];
 uniform float rb[N];
-uniform float rc[N];
 uniform float blend;
 const float TAU = 6.283185307179586;
 
@@ -43,9 +42,11 @@ void main() {
   vec2 q = vec2(v.x, -v.y);
   float ang = atan(q.y, q.x);
   float t = fract(ang / TAU) * float(N);
-  float r = radius(rc, t);
-  vec2 qa = q * radius(ra, t) / r;
-  vec2 qb = q * radius(rb, t) / r;
+  float aRadius = radius(ra, t);
+  float bRadius = radius(rb, t);
+  float r = mix(aRadius, bRadius, blend);
+  vec2 qa = q * aRadius / r;
+  vec2 qb = q * bRadius / r;
   vec4 a = texture(ta, (qa + 1.0) * 0.5);
   vec4 b = texture(tb, (qb + 1.0) * 0.5);
   fragColor = mix(a, b, blend);
@@ -121,7 +122,6 @@ function initialize(gl: WebGL2RenderingContext): Warp {
   const u = {
     ra: gl.getUniformLocation(prog, 'ra'),
     rb: gl.getUniformLocation(prog, 'rb'),
-    rc: gl.getUniformLocation(prog, 'rc'),
     blend: gl.getUniformLocation(prog, 'blend'),
   }
 
@@ -135,7 +135,7 @@ function initialize(gl: WebGL2RenderingContext): Warp {
   let generation = 0
 
   return {
-    async loadBodies(before, after) {
+    async loadBodies(before, after, ra, rb) {
       const n = ++generation
       const [a, b] = await Promise.all([loadImage(before), loadImage(after)])
 
@@ -145,15 +145,14 @@ function initialize(gl: WebGL2RenderingContext): Warp {
 
       pose(0, ta, a)
       pose(1, tb, b)
+      gl.uniform1fv(u.ra, new Float32Array(ra))
+      gl.uniform1fv(u.rb, new Float32Array(rb))
     },
 
-    draw(ra, rb, rc, blend) {
+    draw(blend) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.uniform1fv(u.ra, ra as number[])
-      gl.uniform1fv(u.rb, rb as number[])
-      gl.uniform1fv(u.rc, rc as number[])
       gl.uniform1f(u.blend, blend)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
