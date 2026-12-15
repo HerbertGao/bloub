@@ -266,8 +266,10 @@ It is a `data:` URL and not an object URL because a Content Security Policy that
 `img-src 'self' data:` blocks `blob:`, and the body then stays empty. The encoding still
 goes through the asynchronous `toBlob` (then a `FileReader`): `toDataURL` would encode
 on the main thread.
-That is browser-only: on the server, a grey shape renders without a body until the client
-tints it.
+Tinting runs in the browser. A grey shape waits for its tint before it appears.
+For a precoloured character, supply a public `assetBase` such as `/images/`
+to render the images on the server. With bundled assets, React resolves the
+image URLs after hydration so server file paths stay out of the HTML.
 
 ## Images
 

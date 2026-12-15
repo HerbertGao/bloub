@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { createComponent, createSignal, flush } from 'solid-js'
-import { render } from '@solidjs/web'
+import { createElement } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import PlushBot from './PlushBot'
-import { PLUSH_STATES, type PlushState } from './catalogue'
-import type { ExpressionId } from '../bot/expressions'
+import { PLUSH_STATES } from './catalogue'
 
 /**
  * Le corps d'une peluche est une image FIXE (`docs/plush.md`) : ni respiration, ni morph,
@@ -24,28 +24,9 @@ describe('corps de la peluche', () => {
   it('ne bouge pas, quels que soient l etat, le visage et l instant', () => {
     const hote = document.createElement('div')
     document.body.appendChild(hote)
-    const [state, setState] = createSignal<PlushState>('idle')
-    const [expression, setExpression] = createSignal<ExpressionId | undefined>(undefined)
-    const [t, setT] = createSignal(0)
-    const dispose = render(
-      () =>
-        createComponent(PlushBot, {
-          character: 'nexo',
-          size: 96,
-          get state() {
-            return state()
-          },
-          get expression() {
-            return expression()
-          },
-          get frozenAt() {
-            return t()
-          }
-        }),
-      hote
-    )
+    const root = createRoot(hote)
     try {
-      flush()
+      flushSync(() => root.render(createElement(PlushBot, { character: 'nexo', size: 96, frozenAt: 0 })))
       const reference = corps(hote)
       const releves: string[] = []
       // garde-fou : le rendu suit bien l'instant, puisque les yeux, eux, bougent
@@ -57,12 +38,11 @@ describe('corps de la peluche', () => {
           .join()
       const yeuxVus = new Set<string>()
       for (const e of [undefined, 'heureux', 'blase'] as const) {
-        setExpression(e)
         for (const s of PLUSH_STATES) {
-          setState(s)
           for (const instant of [0.05, 0.2, 0.7, 1.9, 3.3]) {
-            setT(instant)
-            flush()
+            flushSync(() => root.render(createElement(PlushBot, {
+              character: 'nexo', size: 96, state: s, expression: e, frozenAt: instant
+            })))
             releves.push(`${e} ${s} ${instant} ${corps(hote)}`)
             yeuxVus.add(yeux())
           }
@@ -71,7 +51,7 @@ describe('corps de la peluche', () => {
       expect(yeuxVus.size).toBeGreaterThan(10)
       for (const r of releves) expect(r.slice(r.indexOf(' [') + 1), r.slice(0, r.indexOf(' ['))).toBe(reference)
     } finally {
-      dispose()
+      root.unmount()
       hote.remove()
     }
   })
@@ -89,13 +69,13 @@ describe('peluche sans corps', () => {
     const hote = document.createElement('div')
     document.body.appendChild(hote)
     // une forme et une couleur : le corps passe par `tinted`, qui ne finit pas dans happy-dom
-    const dispose = render(() => createComponent(PlushBot, { shape: 'cercle', color: '#3b93f0', size: 96, frozenAt: 0 }), hote)
+    const root = createRoot(hote)
+    flushSync(() => root.render(createElement(PlushBot, { shape: 'cercle', color: '#3b93f0', size: 96, frozenAt: 0 })))
     try {
-      flush()
       expect(hote.querySelector('svg image[width="316"]'), 'pas encore de corps').toBeNull()
       expect(yeuxCaches(hote)).toBe(true)
     } finally {
-      dispose()
+      root.unmount()
       hote.remove()
     }
   })
@@ -104,13 +84,13 @@ describe('peluche sans corps', () => {
     const hote = document.createElement('div')
     document.body.appendChild(hote)
     // un personnage a un corps deja teint : il est pret des le premier rendu
-    const dispose = render(() => createComponent(PlushBot, { character: 'nexo', size: 96, frozenAt: 0 }), hote)
+    const root = createRoot(hote)
+    flushSync(() => root.render(createElement(PlushBot, { character: 'nexo', size: 96, frozenAt: 0 })))
     try {
-      flush()
       expect(hote.querySelector('svg image[width="316"]'), 'corps').toBeTruthy()
       expect(yeuxCaches(hote)).toBe(false)
     } finally {
-      dispose()
+      root.unmount()
       hote.remove()
     }
   })

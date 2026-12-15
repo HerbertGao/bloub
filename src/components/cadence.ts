@@ -22,7 +22,7 @@ type Cadence = {
  * gardait sa propre boucle : des bots montes a des instants differents dessinaient sur des
  * images differentes de l'ecran, et la page refaisait style, mise en page et peinture a
  * presque chaque image. Ici les bots d'une meme bride dessinent sur la meme image, dans un
- * seul rappel, donc une seule mise a jour Solid. Chaque bot garde son horloge et sa phase :
+ * seul rappel, donc une mise a jour groupee. Chaque bot garde son horloge et sa phase :
  * l'animation ne change pas, seul l'instant du dessin est commun.
  */
 const cadences = new Map<number, Cadence>()

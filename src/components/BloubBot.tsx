@@ -1,21 +1,9 @@
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  onSettled,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from 'solid-js'
-import { Dynamic, mergeProps, type JSX } from '@solidjs/web'
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
 import { NOTIF_BLUE } from '../bot/decor.js'
 import { BotEngine, type BotFrame } from '../bot/engine.js'
 import { clamp, easings } from '../bot/math.js'
 import { lookTarget, TURN_TIME, type GazeScript } from '../ui/gaze.js'
-import { held } from '../solid-compat.js'
 import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, type BotExpression } from '../bot/expressions.js'
 import { COLOR_BY_ID, DEFAULT_COLOR, DEFAULT_SHAPE, SHAPE_BY_ID, mixHex } from '../bot/skins.js'
 import { blockAt, defaultCycle, offsetOf, type Block } from '../bot/cycles.js'
@@ -24,18 +12,6 @@ import { STATE_BY_ID, type StateId } from '../bot/states.js'
 import { memeContenu } from '../egal.js'
 import { abonnerCadence } from './cadence.js'
 import { FRACTION_DE_PIXEL, mesurerPixels, yeuxStables } from './sous-pixel.js'
-
-function watch<T>(
-  source: Accessor<T>,
-  effect: (value: T, previous: T | undefined) => void,
-  options?: { defer?: boolean }
-) {
-  createEffect(
-    source,
-    (value, previous) => { untrack(() => effect(value, previous)) },
-    options?.defer ? { defer: true } : undefined
-  )
-}
 
 export interface BloubBotRef {
   readonly svg: SVGSVGElement
@@ -56,11 +32,11 @@ export interface BloubBotRef {
  * il s'arreterait des que le moteur est au repos et figerait la transition du rendu.
  */
 export interface BotLayerContext {
-  frame: Accessor<BotFrame>
+  frame: () => BotFrame
   time: () => number
   clock: () => number
   hold: (seconds: number) => void
-  ink: Accessor<string>
+  ink: () => string
   uid: string
 }
 
@@ -118,168 +94,119 @@ export interface BloubBotProps {
    * pareil, seul le dessin change. C'est ce que `@norbert_bodziony/bloub/plush` branche
    * ici ; le code du rendu reste dans son entree, hors du bundle principal.
    */
-  layer?: (context: BotLayerContext) => JSX.Element
+  layer?: (context: BotLayerContext) => ReactNode
   onBlockChange?: (value: number) => void
   onStateChange?: (value: StateId) => void
   onPlayingChange?: (value: boolean) => void
   onElapsedChange?: (value: number) => void
-  ref?: (value: BloubBotRef) => void
+  ref?: Ref<BloubBotRef>
+  className?: string
   class?: string
-  style?: JSX.CSSProperties | string
+  style?: CSSProperties | string
 }
 
-export default function BloubBot(rawProps: BloubBotProps) {
-  const props = mergeProps(
-    {
-      size: 320,
-      shape: DEFAULT_SHAPE,
-      color: DEFAULT_COLOR,
-      expression: DEFAULT_EXPRESSION,
-      paper: '#f9f9f9',
-      cycle: defaultCycle().blocks,
-      follow: false,
-      gaze: null,
-      autoPause: true,
-      ariaLabel: 'Animated Bloub avatar'
-    },
-    rawProps
-  )
+const defaultBlocks = defaultCycle().blocks
 
-  /*
-   * Le depart, lu une seule fois : c'est une date, pas un reglage suivi. Tout est lu sous
-   * `untrack`, sinon le corps du composant lirait des props hors de toute portee reactive.
-   */
-  const start = untrack(() => {
-    const phased = props.initialPhase !== undefined && props.frozenAt === undefined
-    const phase = phased ? props.initialPhase! : 0
-    const position = phased ? blockAt(props.cycle, phase) : { index: 0, elapsed: 0 }
-    const state: StateId = phased ? (props.cycle[position.index]?.state ?? 'idle') : 'idle'
-    return { phased, phase, ...position, state }
-  })
-
-  const [internalBlock, setInternalBlock] = createSignal(start.index)
-  const [internalState, setInternalState] = createSignal<StateId>(start.state)
-  const [internalPlaying] = createSignal(false)
-  const [internalElapsed, setInternalElapsed] = createSignal(start.elapsed)
-
-  const block = () => rawProps.block ?? internalBlock()
-  const state = () => rawProps.state ?? internalState()
-  const playing = () => rawProps.playing ?? internalPlaying()
-  const elapsed = () => rawProps.elapsed ?? internalElapsed()
-
-  function setBlock(value: number) {
-    if (rawProps.block === undefined) setInternalBlock(value)
-    rawProps.onBlockChange?.(value)
+function settings(props: BloubBotProps) {
+  const value = props.expression ?? DEFAULT_EXPRESSION
+  return {
+    ...props,
+    cycle: props.cycle ?? defaultBlocks,
+    radii: SHAPE_BY_ID.get(props.shape ?? DEFAULT_SHAPE)?.radii ?? null,
+    face: typeof value === 'string' ? (EXPRESSION_BY_ID.get(value) ?? null) : value,
   }
+}
 
-  function setState(value: StateId) {
-    if (rawProps.state === undefined) setInternalState(value)
-    rawProps.onStateChange?.(value)
-  }
+// The engine and its clock live for the lifetime of this avatar. Changes from React
+// are applied after commit so an interrupted render never mutates playback.
+function createPlayer(initial: BloubBotProps) {
+  let props = settings(initial)
+  const phased = props.initialPhase !== undefined && props.frozenAt === undefined
+  const phase = phased ? props.initialPhase! : 0
+  const start = blockAt(props.cycle, phase)
+  let index = props.block ?? start.index
+  let elapsed = props.elapsed ?? start.elapsed
+  const firstState =
+    props.state ??
+    (phased || props.playing || props.block !== undefined ? props.cycle[index]?.state : undefined) ??
+    'idle'
+  const engine = new BotEngine(RAYON, firstState, props.radii, props.face)
+  if (phased) engine.reset(firstState, phase - start.elapsed)
 
-  function setElapsed(value: number) {
-    if (rawProps.elapsed === undefined) setInternalElapsed(value)
-    rawProps.onElapsedChange?.(value)
-  }
-
-  const shapeRadii = createMemo(() => SHAPE_BY_ID.get(props.shape)?.radii ?? null)
-  const ink = createMemo(
-    () => COLOR_BY_ID.get(props.color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(props.color) ? props.color : '#0a0a0c')
-  )
-  const expression = createMemo(() => {
-    const value = props.expression
-    return typeof value === 'string' ? (EXPRESSION_BY_ID.get(value) ?? null) : (value ?? null)
-  })
-
-  const engine = untrack(() => {
-    const created = new BotEngine(RAYON, state(), shapeRadii(), expression())
-    // l'etat du bloc de depart a commence `elapsed` secondes avant la date de depart
-    if (start.phased) created.reset(state(), start.phase - start.elapsed)
-    return created
-  })
-  /** l'instant de l'image courante, pour `layer` */
-  let frameAt = untrack(() => props.frozenAt ?? start.phase)
-  const [frame, setFrame] = createSignal<BotFrame>(engine.sample(frameAt), {
-    equals: false
-  })
-  /** les unites du viewBox dans un pixel physique de l'ecran ; 0 tant que la taille est inconnue */
-  let unitesParPixel = 0
-  let publiee = untrack(frame)
-  /*
-   * `boucle` : une image de la boucle. Ses yeux restent ceux
-   * d'avant tant qu'ils ne bougent pas d'une fraction de pixel (`sous-pixel.ts`). Le reste de
-   * l'image suit toujours l'horloge : les points, les « z » et les transitions d'un rendu
-   * lisent `frame` pour avancer. Une image figee ou demandee (`renderAt`) est toujours exacte.
-   */
-  function draw(seconds: number, boucle = false) {
-    frameAt = seconds
-    let suivante = engine.sample(seconds)
-    if (boucle) {
-      const eyes = yeuxStables(publiee.eyes, suivante.eyes, unitesParPixel * FRACTION_DE_PIXEL)
-      if (eyes !== suivante.eyes) suivante = { ...suivante, eyes }
+  let frameAt = props.frozenAt ?? phase
+  let currentFrame = engine.sample(frameAt)
+  const subscribers = new Set<() => void>()
+  function subscribe(notify: () => void) {
+    subscribers.add(notify)
+    return () => {
+      subscribers.delete(notify)
     }
-    publiee = suivante
-    setFrame(suivante)
   }
-  /*
-   * Les listes de l'image, comparees par contenu : `frame` change a chaque image (`layer` y lit
-   * l'horloge), mais des courants ou des points absents, ou qui n'ont pas bouge, ne doivent pas
-   * relancer les lignes de leur `For`.
-   */
-  const yeux = createMemo(() => frame().eyes, { equals: memeContenu })
-  const courants = createMemo(() => frame().arcs, { equals: memeContenu })
-  const points = createMemo(() => frame().dots, { equals: memeContenu })
-  const uid = createUniqueId()
-  const maskId = `bot-mask-${uid}`
 
-  let svg!: SVGSVGElement
-  /** le desabonnement de la cadence partagee, tant que la boucle tourne */
-  let desabonner: (() => void) | null = null
-  let nextAt = Infinity
+  let unitesParPixel = 0
+  function draw(seconds: number, live = false) {
+    frameAt = seconds
+    const next = engine.sample(seconds)
+    if (live) next.eyes = yeuxStables(currentFrame.eyes, next.eyes, unitesParPixel * FRACTION_DE_PIXEL)
+    currentFrame = next
+    for (const notify of subscribers) notify()
+  }
+
+  let svg: SVGSVGElement | null = null
+  let unsubscribe: (() => void) | undefined
   let last = 0
-  let clock = start.phase
-  let blockStart = 0
-  let pendingOffset = 0
+  let clock = phase
+  let blockStart = clock - elapsed
+  let nextAt = Infinity
   let lastRenderedBlock = -1
-
-  /*
-   * La pause. La boucle tourne tant que le bot n'est pas en pause OU qu'il remue encore :
-   * un changement le remet en mouvement (`hold`), et c'est `tick` qui l'arrete, sur la
-   * premiere image ou le moteur est au repos et ou plus rien n'est retenu.
-   */
-  const [stirring, setStirring] = createSignal(true)
+  let onscreen = true
+  let stirring = true
   let heldUntil = -Infinity
+
+  function sync() {
+    const live =
+      svg &&
+      props.frozenAt === undefined &&
+      (!props.paused || props.follow || stirring) &&
+      (props.autoPause === false || (onscreen && document.visibilityState !== 'hidden'))
+    if (live && !unsubscribe && typeof requestAnimationFrame !== 'undefined') {
+      last = 0
+      unsubscribe = abonnerCadence(props.fps, tick)
+    } else if (!live) {
+      halt()
+    }
+  }
+
+  function halt() {
+    unsubscribe?.()
+    unsubscribe = undefined
+  }
+
   function hold(seconds: number) {
     heldUntil = Math.max(heldUntil, clock + seconds)
-    setStirring(true)
+    stirring = true
+    sync()
   }
 
-  function apply(index: number, from = 0, posePhase = 0) {
-    const current = props.cycle[index]
-    if (!current) {
+  function apply(i: number, from = 0, posePhase = 0) {
+    const block = props.cycle[i]
+    if (!block) {
       nextAt = Infinity
       return
     }
+    index = i
+    elapsed = from
     blockStart = clock - from
-    setElapsed(from)
-    setState(current.state)
-    engine.setState(current.state, clock, posePhase)
-    nextAt = playing() ? blockStart + current.duration : Infinity
+    props.onElapsedChange?.(from)
+    props.onStateChange?.(block.state)
+    engine.setState(block.state, clock, posePhase)
+    nextAt = props.playing ? blockStart + block.duration : Infinity
     hold(0)
   }
 
-  function goToBlock(index: number) {
-    setBlock(index)
-    apply(index)
-  }
-
-  function seek(index: number, offset = 0) {
-    if (block() === index) {
-      apply(index, offset)
-      return
-    }
-    pendingOffset = offset
-    setBlock(index)
+  function seek(i: number, offset = 0) {
+    if (index !== i) props.onBlockChange?.(i)
+    apply(i, offset)
   }
 
   function renderAt(seconds: number) {
@@ -288,7 +215,7 @@ export default function BloubBot(rawProps: BloubBotProps) {
     const { index } = blockAt(blocks, seconds)
     if (index !== lastRenderedBlock) {
       const current = blocks[index]!
-      setState(current.state)
+      props.onStateChange?.(current.state)
       if (index < lastRenderedBlock) engine.reset(current.state, offsetOf(blocks, index))
       else engine.setState(current.state, offsetOf(blocks, index))
       lastRenderedBlock = index
@@ -320,7 +247,7 @@ export default function BloubBot(rawProps: BloubBotProps) {
   }
 
   function aim() {
-    if (!STATE_BY_ID.get(state())?.baseFace) {
+    if (!STATE_BY_ID.get(engine.state)?.baseFace) {
       release()
       return
     }
@@ -334,7 +261,7 @@ export default function BloubBot(rawProps: BloubBotProps) {
         nx: pointer ? clamp((pointer.x - (box.left + box.width / 2)) / halfWidth, -1, 1) : 0,
         ny: pointer ? clamp((pointer.y - (box.top + box.height / 2)) / halfHeight, -1, 1) : 0,
         tour: easings.easeOutQuint(clamp((clock - turnSince) / TURN_TIME)),
-        pointer: pointer !== null
+        pointer: pointer !== null,
       }),
       clock
     )
@@ -361,230 +288,233 @@ export default function BloubBot(rawProps: BloubBotProps) {
     last = ms
     clock += dt
 
-    if (playing()) {
-      if (clock >= nextAt && props.cycle.length) goToBlock((block() + 1) % props.cycle.length)
-      else setElapsed(clock - blockStart)
+    if (props.playing) {
+      if (clock >= nextAt && props.cycle.length) seek((index + 1) % props.cycle.length)
+      else {
+        elapsed = clock - blockStart
+        props.onElapsedChange?.(elapsed)
+      }
     }
 
     if (props.follow) aim()
     else if (props.gaze) scriptedGaze(props.gaze)
     draw(clock, true)
-    if (props.paused && !props.follow && clock >= heldUntil && engine.quiet(clock)) setStirring(false)
+    if (props.paused && !props.follow && clock >= heldUntil && engine.quiet(clock)) {
+      stirring = false
+      sync()
+    }
   }
 
-  function redrawFrozen() {
-    if (props.frozenAt === undefined) return
-    draw(props.frozenAt)
-  }
-
-  watch(
-      () => props.gaze,
-      (run) => {
-        if (run) {
-          gazeSince = clock
-          scripted = true
-          engine.setLook(run(0), clock - SCRIPT_MORPH, SCRIPT_MORPH)
-          hold(SCRIPT_MORPH)
-        } else if (scripted) {
-          engine.setLook(null, clock)
-          hold(BotEngine.LOOK_MORPH)
-          scripted = false
-        }
-      }
-  )
-
-  watch(block, (index) => {
-      apply(index, pendingOffset)
-      pendingOffset = 0
-    }, { defer: true })
-
-  watch(state, (id) => {
-      if (engine.state === id) return
-      engine.setState(id, clock)
-      hold(0)
-      redrawFrozen()
-    }, { defer: true })
-
-  watch(playing, (on) => {
-      if (on) apply(block(), elapsed())
-      else nextAt = Infinity
-    }, { defer: true })
-
-  watch(
-      () => props.cycle,
-      (blocks) => {
-        if (!blocks.length) {
-          nextAt = Infinity
-          return
-        }
-        const index = Math.min(block(), blocks.length - 1)
-        if (index !== block()) goToBlock(index)
-        else if (blocks[index]!.state !== engine.state) {
-          /*
-           * Meme bloc, autre etat : le montage a change sous le bot (un avatar qui passe de
-           * `idle` a `think`, par exemple). Le bloc repart decale de la date de depart, pour
-           * que des bots montes ensemble restent desynchronises apres le changement.
-           */
-          const offset = start.phase % blocks[index]!.duration
-          apply(index, offset, offset)
-        } else nextAt = playing() ? blockStart + blocks[index]!.duration : Infinity
-      },
-      { defer: true }
-  )
-
-  watch(shapeRadii, (radii) => {
-    engine.setShape(radii, clock)
-    hold(0)
-    redrawFrozen()
-  }, { defer: true })
-
-  watch(expression, (value) => {
-    engine.setExpression(value, clock)
-    hold(0)
-    redrawFrozen()
-  }, { defer: true })
-
-  // se mettre en pause, c'est d'abord finir ce qui est en cours
-  watch(() => props.paused, (paused) => {
-    if (paused) hold(0)
-  }, { defer: true })
-
-  watch(() => props.frozenAt, redrawFrozen, { defer: true })
-
-  createEffect(
-    () => props.follow && props.frozenAt === undefined,
-    (following) => {
-    if (following) {
+  function follow() {
+    if (props.follow && props.frozenAt === undefined) {
       window.addEventListener('pointermove', onPointerMove)
       document.addEventListener('pointerleave', onPointerLeave)
     } else {
       detach()
       release()
     }
-    }
-  )
-
-  /*
-   * La boucle demarre avec `last = 0` : la premiere image d'une reprise a donc un
-   * `dt` nul, ce qui interdit le saut qu'un `ms` vieux de plusieurs secondes
-   * provoquerait.
-   */
-  function run() {
-    if (desabonner || typeof requestAnimationFrame === 'undefined') return
-    last = 0
-    desabonner = abonnerCadence(props.fps, tick)
   }
 
-  function halt() {
-    desabonner?.()
-    desabonner = null
+  function updateGaze() {
+    if (props.gaze) {
+      gazeSince = clock
+      scripted = true
+      engine.setLook(props.gaze(0), clock - SCRIPT_MORPH, SCRIPT_MORPH)
+      hold(SCRIPT_MORPH)
+    } else if (scripted) {
+      engine.setLook(null, clock)
+      hold(BotEngine.LOOK_MORPH)
+      scripted = false
+    }
   }
 
-  const [onscreen, setOnscreen] = createSignal(true)
-  const [shown, setShown] = createSignal(true)
-  const [mounted, setMounted] = createSignal(false)
+  function update(next: BloubBotProps) {
+    const previous = props
+    props = settings(next)
+    if (props.fps !== previous.fps) halt()
+    if (props.gaze !== previous.gaze) updateGaze()
+    if (props.follow !== previous.follow || props.frozenAt !== previous.frozenAt) follow()
 
-  /*
-   * Un seul endroit decide si la boucle tourne, et il ne demarre jamais avant le
-   * montage : `apply` doit avoir pose l'etat du bloc courant, sinon la premiere
-   * image morphe depuis `idle`.
-   */
-  createEffect(
-    () =>
-      mounted() &&
-      props.frozenAt === undefined &&
-      (!props.paused || props.follow || stirring()) &&
-      (!props.autoPause || (onscreen() && shown())) &&
-      (props.fps ?? 0),
-    (bride) => {
-      halt()
-      if (bride !== false) run()
+    // A seek can be echoed back through controlled props. Keep its fractional offset.
+    const moved = props.block !== undefined && props.block !== index && props.block !== previous.block
+    const blocks = props.cycle
+    const changedCycle = !memeContenu(blocks, previous.cycle)
+    if (moved) apply(props.block!)
+    if (props.state !== previous.state && props.state && engine.state !== props.state && !moved) {
+      engine.setState(props.state, clock)
+      hold(0)
     }
-  )
-
-  onSettled(() => {
-    rawProps.ref?.({ get svg() { return svg }, seek, renderAt })
-    if (props.frozenAt !== undefined) return
-    apply(block(), elapsed())
-
-    const sync = () => setShown(document.visibilityState !== 'hidden')
-    document.addEventListener('visibilitychange', sync)
+    if (props.playing !== previous.playing) {
+      if (!props.playing) nextAt = Infinity
+      else if (!moved) apply(index, props.elapsed ?? elapsed)
+    }
+    if (changedCycle) {
+      if (!blocks.length) nextAt = Infinity
+      else if (index >= blocks.length) seek(blocks.length - 1)
+      else if (blocks[index]!.state !== engine.state) {
+        const offset = phase % blocks[index]!.duration
+        apply(index, offset, offset)
+      } else nextAt = props.playing ? blockStart + blocks[index]!.duration : Infinity
+    }
+    if (props.radii !== previous.radii) {
+      engine.setShape(props.radii, clock)
+      hold(0)
+    }
+    const changedFace = !memeContenu(props.face, previous.face)
+    if (changedFace) {
+      engine.setExpression(props.face, clock)
+      hold(0)
+    }
+    if (props.paused && !previous.paused) hold(0)
+    if (
+      props.frozenAt !== undefined &&
+      (props.frozenAt !== previous.frozenAt ||
+        props.state !== previous.state ||
+        changedFace ||
+        props.radii !== previous.radii ||
+        moved ||
+        changedCycle)
+    ) {
+      draw(props.frozenAt)
+    }
     sync()
+  }
 
-    /*
-     * `IntersectionObserver` couvre les deux facons de ne pas etre a l'ecran : le
-     * defilement, et un ancetre non rendu — un panneau replie ne « croise » rien.
-     * Absent de l'environnement (happy-dom, vieux moteur), on considere le bot
-     * visible : la bride est une economie, jamais une condition d'affichage.
-     */
-    const spy =
+  function mount(element: SVGSVGElement) {
+    svg = element
+    follow()
+    updateGaze()
+    if (props.frozenAt === undefined && (props.cycle !== defaultBlocks || props.playing || !props.state)) {
+      apply(index, elapsed)
+    }
+    sync()
+    return () => {
+      svg = null
+      halt()
+      detach()
+    }
+  }
+
+  function observe(element: SVGSVGElement) {
+    onscreen = true
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    const observer =
       typeof IntersectionObserver === 'undefined'
         ? null
         : new IntersectionObserver((entries) => {
-            const latest = entries[entries.length - 1]
-            if (latest) setOnscreen(latest.isIntersecting)
+            const latest = entries.at(-1)
+            if (latest) onscreen = latest.isIntersecting
+            sync()
           })
-    spy?.observe(svg)
-    const taille = mesurerPixels(svg, (largeur) => {
-      unitesParPixel = largeur > 0 ? (DEMI_VIEWBOX * 2) / largeur : 0
+    observer?.observe(element)
+    const size = mesurerPixels(element, (width) => {
+      unitesParPixel = width > 0 ? (DEMI_VIEWBOX * 2) / width : 0
     })
-    setMounted(true)
-
     return () => {
       document.removeEventListener('visibilitychange', sync)
-      spy?.disconnect()
-      taille?.disconnect()
+      observer?.disconnect()
+      size?.disconnect()
     }
-  })
-
-  onCleanup(() => {
-    halt()
-    if (typeof window !== 'undefined') detach()
-  })
-
-  function dotAttrs(dot: BotFrame['dots'][number]) {
-    const fill =
-      dot.color ?? (dot.depth === undefined ? ink() : mixHex(props.paper, ink(), dot.depth))
-    const common = { fill, opacity: dot.opacity }
-    return dot.d
-      ? {
-          ...common,
-          d: dot.d,
-          transform: `translate(${dot.x} ${dot.y}) rotate(${dot.rot ?? 0}) scale(${RAYON})`
-        }
-      : { ...common, cx: dot.x, cy: dot.y, r: dot.r }
   }
 
-  /*
-   * `keyed={false}` et non l'appariement par defaut : le moteur rend un TABLEAU
-   * NEUF a chaque image, donc l'identite d'objet detruisait et recreait les noeuds
-   * SVG a chaque image. Sans clef l'appariement se fait par POSITION : les noeuds
-   * vivent, seuls leurs attributs bougent. Mesure sur deux avatars de 46 px a
-   * 60 Hz : environ 1300 noeuds vivants avant, une quinzaine apres. C'est de
-   * l'allocation et du ramasse-miettes en moins, pas du temps de mise en page :
-   * le cout d'une image dessinee ne change pas, c'est le role de `fps`.
-   * L'ordre du document est le meme, ce dont depend `matricesDesYeux`.
-   */
-  const Dots = () => (
-    <For each={points()} keyed={false}>
-      {(dot) => <Dynamic component={dot().d ? 'path' : 'circle'} {...dotAttrs(dot())} />}
-    </For>
+  return {
+    mount,
+    observe,
+    update,
+    seek,
+    renderAt,
+    subscribe,
+    frame: () => currentFrame,
+    clock: () => clock,
+    time: () => frameAt,
+    hold,
+  }
+}
+
+export default function BloubBot(props: BloubBotProps) {
+  const [player] = useState(() => createPlayer(props))
+  const svg = useRef<SVGSVGElement>(null)
+  useLayoutEffect(() => player.update(props), [player, props])
+  useLayoutEffect(() => player.mount(svg.current!), [player])
+  const frozen = props.frozenAt !== undefined
+  useLayoutEffect(() => {
+    if (!frozen) return player.observe(svg.current!)
+  }, [player, frozen])
+  useImperativeHandle(
+    props.ref,
+    () => ({
+      svg: svg.current!,
+      seek: player.seek,
+      renderAt: player.renderAt,
+    }),
+    [player]
   )
+
+  const style = props.style
+  useLayoutEffect(() => {
+    if (typeof style !== 'string') return
+    const element = svg.current!
+    element.style.cssText = style
+    return () => {
+      element.style.cssText = ''
+    }
+  }, [style])
+
+  const uid = useId()
+  const maskId = `bot-mask-${uid}`
+  const frame = useSyncExternalStore(player.subscribe, player.frame, player.frame)
+  const { size = 320, color = DEFAULT_COLOR, paper = '#f9f9f9' } = props
+  const ink = COLOR_BY_ID.get(color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(color) ? color : '#0a0a0c')
+  const { notch, notif, arcs } = frame
+  const dots = (
+    <g>
+      {frame.dots.map((dot, i) => {
+        const fill = dot.color ?? (dot.depth === undefined ? ink : mixHex(paper, ink, dot.depth))
+        return dot.d ? (
+          <path
+            key={i}
+            fill={fill}
+            opacity={dot.opacity}
+            d={dot.d}
+            transform={`translate(${dot.x} ${dot.y}) rotate(${dot.rot ?? 0}) scale(${RAYON})`}
+          />
+        ) : (
+          <circle key={i} fill={fill} opacity={dot.opacity} cx={dot.x} cy={dot.y} r={dot.r} />
+        )
+      })}
+    </g>
+  )
+
+  function currents(side: 'back' | 'front') {
+    return (
+      <g fill="none" strokeLinecap="round">
+        {arcs.map((arc) => (
+          <path
+            key={arc.id}
+            d={arc[side]}
+            stroke={`url(#${uid}-${arc.id})`}
+            strokeWidth={arc.width}
+            opacity={arc.opacity}
+          />
+        ))}
+      </g>
+    )
+  }
 
   return (
     <svg
       ref={svg}
-      width={props.size}
-      height={props.size}
+      width={size}
+      height={size}
       viewBox={`${-DEMI_VIEWBOX} ${-DEMI_VIEWBOX} ${DEMI_VIEWBOX * 2} ${DEMI_VIEWBOX * 2}`}
       role="img"
-      aria-label={props.ariaLabel}
-      class={props.class}
-      style={props.style}
+      aria-label={props.ariaLabel ?? 'Animated Bloub avatar'}
+      className={props.className ?? props.class}
+      style={typeof style === 'string' ? undefined : style}
     >
       <defs>
-        {/* le masque ne sert qu'au rendu plat : un `layer` peint le corps et les yeux lui-meme */}
-        <Show when={!props.layer}>
+        {!props.layer && (
           <mask
             id={maskId}
             maskUnits="userSpaceOnUse"
@@ -593,98 +523,59 @@ export default function BloubBot(rawProps: BloubBotProps) {
             width={DEMI_VIEWBOX * 2}
             height={DEMI_VIEWBOX * 2}
           >
-            <path d={frame().bodyPath} fill="#fff" />
-            <For each={yeux()} keyed={false}>
-              {(eye) => <path d={eye().d} transform={eye().matrix} opacity={eye().alpha} fill="#000" />}
-            </For>
-            <Show when={frame().notch}>
-              {(_notchVisible) => {
-                const notch = held(() => frame().notch)
-                return <circle cx={notch().x} cy={notch().y} r={notch().r} fill="#000" />
-              }}
-            </Show>
+            <path d={frame.bodyPath} fill="#fff" />
+            {frame.eyes.map((eye, i) => (
+              <path key={i} d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" />
+            ))}
+            {notch && <circle cx={notch.x} cy={notch.y} r={notch.r} fill="#000" />}
           </mask>
-        </Show>
-
-        <For each={courants()} keyed={false}>
-          {(arc) => (
-            <linearGradient
-              id={`${uid}-${arc().id}`}
-              gradientUnits="userSpaceOnUse"
-              x1={arc().grad.x1}
-              y1={arc().grad.y1}
-              x2={arc().grad.x2}
-              y2={arc().grad.y2}
-            >
-              <For each={arc().grad.stops} keyed={false}>
-                {(color, index) => (
-                  <stop offset={index / (arc().grad.stops.length - 1)} stop-color={color()} />
-                )}
-              </For>
-            </linearGradient>
-          )}
-        </For>
+        )}
+        {arcs.map((arc) => (
+          <linearGradient
+            key={arc.id}
+            id={`${uid}-${arc.id}`}
+            gradientUnits="userSpaceOnUse"
+            x1={arc.grad.x1}
+            y1={arc.grad.y1}
+            x2={arc.grad.x2}
+            y2={arc.grad.y2}
+          >
+            {arc.grad.stops.map((stop, i) => (
+              <stop key={i} offset={i / (arc.grad.stops.length - 1)} stopColor={stop} />
+            ))}
+          </linearGradient>
+        ))}
       </defs>
-
-      <g fill="none" stroke-linecap="round">
-        <For each={courants()} keyed={false}>
-          {(arc) => (
-            <path
-              d={arc().back}
-              stroke={`url(#${uid}-${arc().id})`}
-              stroke-width={arc().width}
-              opacity={arc().opacity}
-            />
-          )}
-        </For>
-      </g>
-
-      <Show
-        when={props.layer}
-        fallback={
-          <>
-            <Show when={frame().dotsBehind}><g><Dots /></g></Show>
-
-            <g opacity={frame().bodyAlpha}>
-              <path d={frame().bodyPath} fill={props.paper} />
-              <g mask={`url(#${maskId})`}>
-                <rect
-                  x={-DEMI_VIEWBOX}
-                  y={-DEMI_VIEWBOX}
-                  width={DEMI_VIEWBOX * 2}
-                  height={DEMI_VIEWBOX * 2}
-                  fill={ink()}
-                />
-              </g>
+      {currents('back')}
+      {props.layer ? (
+        props.layer({
+          uid,
+          frame: () => frame,
+          time: player.time,
+          clock: player.clock,
+          hold: player.hold,
+          ink: () => ink,
+        })
+      ) : (
+        <>
+          {frame.dotsBehind && dots}
+          <g opacity={frame.bodyAlpha}>
+            <path d={frame.bodyPath} fill={paper} />
+            <g mask={`url(#${maskId})`}>
+              <rect
+                x={-DEMI_VIEWBOX}
+                y={-DEMI_VIEWBOX}
+                width={DEMI_VIEWBOX * 2}
+                height={DEMI_VIEWBOX * 2}
+                fill={ink}
+              />
             </g>
-
-            <Show when={!frame().dotsBehind}><g><Dots /></g></Show>
-
-            <Show when={frame().notif}>
-              {(_notifVisible) => {
-                const notif = held(() => frame().notif)
-                return <circle cx={notif().x} cy={notif().y} r={notif().r} fill={NOTIF_BLUE} />
-              }}
-            </Show>
-          </>
-        }
-      >
-        {/* lu dans du JSX : le rappel de `Show` est hors suivi, l'y lire avertit en strict */}
-        {(layer) => <>{layer()({ frame, time: () => frameAt, clock: () => clock, hold, ink, uid })}</>}
-      </Show>
-
-      <g fill="none" stroke-linecap="round">
-        <For each={courants()} keyed={false}>
-          {(arc) => (
-            <path
-              d={arc().front}
-              stroke={`url(#${uid}-${arc().id})`}
-              stroke-width={arc().width}
-              opacity={arc().opacity}
-            />
-          )}
-        </For>
-      </g>
+          </g>
+          {!frame.dotsBehind && dots}
+          {notif && <circle cx={notif.x} cy={notif.y} r={notif.r} fill={NOTIF_BLUE} />}
+        </>
+      )}
+      {currents('front')}
     </svg>
   )
 }

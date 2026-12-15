@@ -1,4 +1,4 @@
-import { For, createSignal, onCleanup } from 'solid-js'
+import { Fragment, useEffect, useState } from 'react'
 import { PLUSH_TRANSITIONS, PlushBot, type PlushCharacterId, type PlushShapeId } from '@/plush'
 
 /*
@@ -15,67 +15,69 @@ export default function Transitions() {
   const taille = Number(params.get('taille')) || 160
   const couleur = params.get('couleur') ?? 'bleu'
   const seconde = params.get('couleur2') ?? 'rose'
-  const [pas, setPas] = createSignal(0)
+  const [pas, setPas] = useState(0)
   const suivant = () => setPas((n) => n + 1)
-  ;(window as unknown as { __suivant: () => void }).__suivant = suivant
-
-  const [auto, setAuto] = createSignal(params.has('auto'))
-  let minuterie: ReturnType<typeof setInterval> | undefined
-  const bascule = (on: boolean) => {
-    clearInterval(minuterie)
-    setAuto(on)
-    if (on) minuterie = setInterval(suivant, AUTO)
-  }
-  if (auto()) bascule(true)
-  onCleanup(() => clearInterval(minuterie))
+  const [auto, setAuto] = useState(params.has('auto'))
+  useEffect(() => {
+    Object.assign(window, { __suivant: suivant })
+    const timer = auto ? setInterval(suivant, AUTO) : undefined
+    return () => {
+      clearInterval(timer)
+      Reflect.deleteProperty(window, '__suivant')
+    }
+  }, [auto])
 
   type Cible = { shape?: PlushShapeId; color?: string; character?: PlushCharacterId }
   const colonnes: { nom: string; cible: (n: number) => Cible }[] = [
     { nom: `formes, ${couleur}`, cible: (n) => ({ shape: FORMES[n % FORMES.length]!, color: couleur }) },
-    { nom: `formes, ${seconde}`, cible: (n) => ({ shape: FORMES[(n + 3) % FORMES.length]!, color: seconde }) },
-    { nom: 'personnages', cible: (n) => ({ character: PERSOS[n % PERSOS.length]! }) }
+    {
+      nom: `formes, ${seconde}`,
+      cible: (n) => ({ shape: FORMES[(n + 3) % FORMES.length]!, color: seconde }),
+    },
+    { nom: 'personnages', cible: (n) => ({ character: PERSOS[n % PERSOS.length]! }) },
   ]
-  const legende = { color: '#8e8e93', 'font-size': '12px' } as const
+  const legende = { color: '#8e8e93', fontSize: '12px' } as const
 
   return (
     <main style={{ padding: '24px' }}>
-      <div style={{ display: 'flex', gap: '20px', 'align-items': 'center', 'margin-bottom': '16px' }}>
+      <div style={{ display: 'flex', gap: '20px', alignItems: 'center', marginBottom: '16px' }}>
         <button onClick={suivant}>suivant</button>
-        <label style={{ display: 'flex', gap: '6px', 'align-items': 'center' }}>
-          <input type="checkbox" checked={auto()} onChange={(e) => bascule(e.currentTarget.checked)} />
+        <label style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />
           auto
         </label>
-        <span style={legende}>pas {pas()}</span>
+        <span style={legende}>pas {pas}</span>
       </div>
       <div
         style={{
           display: 'grid',
-          'grid-template-columns': `90px repeat(${colonnes.length}, ${taille + 16}px)`,
+          gridTemplateColumns: `90px repeat(${colonnes.length}, ${taille + 16}px)`,
           gap: '4px 12px',
-          'align-items': 'center'
+          alignItems: 'center',
         }}
       >
         <span />
-        <For each={colonnes}>{(c) => <span style={legende}>{c.nom}</span>}</For>
-        <For each={PLUSH_TRANSITIONS}>
-          {(t, ligne) => (
-            <>
-              <span style={{ 'font-size': '15px' }}>{t}</span>
-              <For each={colonnes}>
-                {(c, col) => (
-                  <PlushBot
-                    transition={t}
-                    character={c.cible(pas()).character}
-                    shape={c.cible(pas()).shape}
-                    color={c.cible(pas()).color}
-                    size={taille}
-                    initialPhase={ligne() * 0.37 + col() * 0.53}
-                  />
-                )}
-              </For>
-            </>
-          )}
-        </For>
+        {colonnes.map((c) => (
+          <span key={c.nom} style={legende}>
+            {c.nom}
+          </span>
+        ))}
+        {PLUSH_TRANSITIONS.map((t, ligne) => (
+          <Fragment key={t}>
+            <span style={{ fontSize: '15px' }}>{t}</span>
+            {colonnes.map((c, col) => (
+              <PlushBot
+                key={c.nom}
+                transition={t}
+                character={c.cible(pas).character}
+                shape={c.cible(pas).shape}
+                color={c.cible(pas).color}
+                size={taille}
+                initialPhase={ligne * 0.37 + col * 0.53}
+              />
+            ))}
+          </Fragment>
+        ))}
       </div>
     </main>
   )

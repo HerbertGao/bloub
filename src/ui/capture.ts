@@ -10,8 +10,9 @@
  * forme porte son `fill` en hex.
  */
 
-import { createComponent, createSignal } from 'solid-js'
-import { render } from '@solidjs/web'
+import { createElement, createRef } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import BloubBot, { type BloubBotRef } from '@/components/BloubBot'
 import type { Block } from '@/bot/cycles'
 import { gifAnime, gifIndexe, indexe, nouvellePalette, recense, svgAnime } from './anime'
@@ -50,7 +51,8 @@ async function dessine(
   markup: string,
   taille: number,
   canvas: HTMLCanvasElement,
-  fond: string | null = null
+  fond: string | null = null,
+  readPixels = false
 ) {
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }))
   try {
@@ -62,7 +64,7 @@ async function dessine(
     canvas.height = taille
     // `alpha` par defaut : c'est ce qui laisse le fond transparent quand aucune
     // couleur n'est demandee. Le bot s'exporte alors en vignette detachee.
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas.getContext('2d', { willReadFrequently: readPixels })
     if (!ctx) throw new Error('canvas indisponible')
     // Le canvas est reutilise d'une image a l'autre pour l'export anime : sans
     // effacement, une image aux yeux fermes garderait les yeux ouverts dessous.
@@ -189,7 +191,7 @@ export async function cycleVersMp4(
  * cas — le moteur garde l'etat precedent pour ses fondus, si bien que le premier etat se
  * melangeait avec le DERNIER et que le GIF par defaut s'ouvrait sur une boule sans yeux,
  * la comete ayant un `eyeAlpha` nul. La palette, elle, avait ete comptee sur des images
- * qui n'etaient pas celles encodees. C'est `rendAt` qui rembobine desormais, et
+ * qui n'etaient pas celles encodees. C'est `renderAt` qui rembobine desormais, et
  * `capture.test.ts` le verrouille — sans quoi ce module devrait ouvrir un lecteur par
  * passe pour s'en sortir.
  */
@@ -216,7 +218,7 @@ export async function cycleVersGif(
       // images, et l'abandon ne doit pas attendre la fin d'une passe
       arrete(signal)
       const svg = await lecteur.rendre(i * pas)
-      const ctx = await dessine(svgAutonome(svg, taille, vue), taille, canvas, fond)
+      const ctx = await dessine(svgAutonome(svg, taille, vue), taille, canvas, fond, true)
       lis(i, ctx.getImageData(0, 0, taille, taille).data)
     }
   }
@@ -235,7 +237,7 @@ export async function cycleVersGif(
     })
 
     return new Blob([gifIndexe(palette, morceaux, taille, taille, Math.round(pas * 1000))], {
-      type: 'image/gif'
+      type: 'image/gif',
     })
   } finally {
     lecteur.ferme()
@@ -281,32 +283,21 @@ export async function sequenceDuBot<T>(
   hote.style.cssText = 'position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden'
   document.body.appendChild(hote)
 
-  const [date, setDate] = createSignal(0)
-  const dispose = render(
-    () =>
-      createComponent(BloubBot, {
-        ...reglages,
-        size: taille,
-        get frozenAt() {
-          return date()
-        },
-        ...(paper ? { paper } : {})
-      }),
-    hote
-  )
-
+  const root = createRoot(hote)
   try {
     const out: T[] = []
     for (let i = 0; i < nombre; i++) {
-      setDate(i * pas)
-      await Promise.resolve()
+      // Serialisation must see this exact frame, even when React batches updates.
+      flushSync(() =>
+        root.render(createElement(BloubBot, { ...reglages, size: taille, frozenAt: i * pas, paper }))
+      )
       const svg = hote.querySelector('svg')
       if (!svg) throw new Error('bot hors ecran non rendu')
       out.push(await lis(svg, i))
     }
     return out
   } finally {
-    dispose()
+    root.unmount()
     hote.remove()
   }
 }
@@ -318,10 +309,10 @@ export async function sequenceDuBot<T>(
  * six cents images, soit 255 Mo de pixels bruts si on les gardait toutes. C'est
  * l'appelant qui decide quoi en faire au fil de l'eau — encoder, indexer, jeter.
  *
- * Le rendu passe par `rendAt` et non par `frozenAt` : seul `rendAt` parcourt les
+ * Le rendu passe par `renderAt` et non par `frozenAt` : seul `renderAt` parcourt les
  * blocs en datant chaque changement d'etat a son offset absolu, ce qui donne les
  * memes fondus aux jointures que la lecture temps reel. Voir sa doc dans
- * `BloubBot.vue`.
+ * `BloubBot.tsx`.
  */
 export interface LecteurHorsEcran {
   /** Rend l'instant `t` du cycle et renvoie le SVG a lire. */
@@ -339,50 +330,39 @@ export async function ouvreCycle(
   hote.style.cssText = 'position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden'
   document.body.appendChild(hote)
 
-  let bot: BloubBotRef | undefined
-  const dispose = render(
-    () =>
-      createComponent(BloubBot, {
+  const root = createRoot(hote)
+  const ref = createRef<BloubBotRef>()
+  flushSync(() =>
+    root.render(
+      createElement(BloubBot, {
         ...reglages,
         size: taille,
         cycle: blocs,
-        /*
-         * Le moteur se construit sur l'etat qu'on lui donne, et l'image 0 doit
-         * etre le PREMIER etat du montage. Sans cette prop le modele prenait son
-         * defaut `idle` : un montage commencant par l'orbite s'ouvrait sur une
-         * boule au repos qui morphait vers le triangle pendant 0,6 s. C'est la
-         * meme precaution qu'a l'ecran, ou `state` est amorce sur le bloc courant
-         * « pour ne pas entrer en morphant depuis un etat qui n'a jamais ete
-         * affiche » (cf. `App.vue`).
-        */
         state: blocs[0]?.state ?? 'idle',
         frozenAt: 0,
-        ref: (value) => {
-          bot = value
-        },
-        ...(paper ? { paper } : {})
-      }),
-    hote
+        ref,
+        paper,
+      })
+    )
   )
-  await Promise.resolve()
+  const bot = ref.current
 
   const svg = hote.querySelector('svg')
   if (!svg || !bot) {
-    dispose()
+    root.unmount()
     hote.remove()
     throw new Error('bot hors ecran non rendu')
   }
 
   return {
     rendre: async (t: number) => {
-      bot!.renderAt(t)
-      await Promise.resolve()
+      flushSync(() => bot.renderAt(t))
       return svg
     },
     ferme: () => {
-      dispose()
+      root.unmount()
       hote.remove()
-    }
+    },
   }
 }
 
@@ -442,7 +422,7 @@ export async function versGifAnime(
     nombre,
     pas,
     async (svg) => {
-      const ctx = await dessine(svgAutonome(svg, taille), taille, canvas, fond)
+      const ctx = await dessine(svgAutonome(svg, taille), taille, canvas, fond, true)
       return ctx.getImageData(0, 0, taille, taille).data
     },
     // les yeux prennent la teinte du fond pour s'y fondre exactement

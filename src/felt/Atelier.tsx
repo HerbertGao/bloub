@@ -1,5 +1,4 @@
-import type { JSX } from '@solidjs/web'
-import { For, Show, createEffect, createSignal } from 'solid-js'
+import { useEffect, useState, type JSX } from 'react'
 import { EXPRESSIONS, type ExpressionId } from '@/bot/expressions'
 import { COLORS } from '@/bot/skins'
 import { t } from '@/i18n'
@@ -13,7 +12,7 @@ import {
   type PlushCharacterId,
   type PlushShapeId,
   type PlushState,
-  type PlushTransition
+  type PlushTransition,
 } from '@/plush'
 
 /*
@@ -40,233 +39,252 @@ const VISAGE_LIBRE: readonly PlushState[] = ['idle', 'thinking']
 
 export default function Atelier() {
   const params = new URLSearchParams(location.hash.slice(1))
-  const [personnage, setPersonnage] = createSignal<PlushCharacterId | null>(
+  const [personnage, setPersonnage] = useState<PlushCharacterId | null>(
     (params.get('personnage') as PlushCharacterId | null) ?? (params.has('forme') ? null : 'nexo')
   )
-  const [forme, setForme] = createSignal<PlushShapeId>((params.get('forme') as PlushShapeId | null) ?? 'cercle')
-  const [couleur, setCouleur] = createSignal(params.get('couleur') ?? 'rouge')
-  const [expression, setExpression] = createSignal<ExpressionId | null>(
+  const [forme, setForme] = useState<PlushShapeId>((params.get('forme') as PlushShapeId | null) ?? 'cercle')
+  const [couleur, setCouleur] = useState(params.get('couleur') ?? 'rouge')
+  const [expression, setExpression] = useState<ExpressionId | null>(
     (params.get('expression') as ExpressionId | null) ?? null
   )
-  const [etat, setEtat] = createSignal<PlushState>((params.get('etat') as PlushState | null) ?? 'idle')
-  const [transition, setTransition] = createSignal<PlushTransition>(
+  const [etat, setEtat] = useState<PlushState>((params.get('etat') as PlushState | null) ?? 'idle')
+  const [transition, setTransition] = useState<PlushTransition>(
     (params.get('transition') as PlushTransition | null) ?? DEFAULT_TRANSITION
   )
-  const [yeux, setYeux] = createSignal(Number(params.get('yeux')) || 1.3)
-  const [survolee, setSurvolee] = createSignal<number | null>(null)
-  const [toujours, setToujours] = createSignal(false)
+  const [yeux, setYeux] = useState(Number(params.get('yeux')) || 1.3)
+  const [survolee, setSurvolee] = useState<number | null>(null)
+  const [toujours, setToujours] = useState(false)
 
-  // l'URL suit les choix : un lien redonne la meme peluche. Un effet, pas une ecriture apres
-  // chaque `set` : Solid applique les ecritures au flush, une lecture juste apres rend l'ancienne valeur
-  createEffect(
-    () => {
-      const p = new URLSearchParams()
-      const c = personnage()
-      if (c) p.set('personnage', c)
-      else {
-        p.set('forme', forme())
-        p.set('couleur', couleur())
-      }
-      const e = expression()
-      if (e) p.set('expression', e)
-      p.set('etat', etat())
-      p.set('transition', transition())
-      p.set('yeux', String(yeux()))
-      return `#atelier&${p.toString()}`
-    },
-    (hash) => history.replaceState(null, '', hash)
-  )
+  useEffect(() => {
+    const p = new URLSearchParams()
+    const c = personnage
+    if (c) p.set('personnage', c)
+    else {
+      p.set('forme', forme)
+      p.set('couleur', couleur)
+    }
+    const e = expression
+    if (e) p.set('expression', e)
+    p.set('etat', etat)
+    p.set('transition', transition)
+    p.set('yeux', String(yeux))
+    history.replaceState(null, '', `#atelier&${p.toString()}`)
+  }, [personnage, forme, couleur, expression, etat, transition, yeux])
 
   // une vignette figee du corps choisi
-  const Vignette = (v: { state?: PlushState; expression?: ExpressionId }) => (
+  const vignette = (v: { state?: PlushState; expression?: ExpressionId }) => (
     <PlushBot
-      character={personnage() ?? undefined}
-      shape={forme()}
-      color={couleur()}
+      character={personnage ?? undefined}
+      shape={forme}
+      color={couleur}
       state={v.state}
       expression={v.expression}
-      eyeScale={yeux()}
+      eyeScale={yeux}
       size={VIGNETTE}
       frozenAt={instant(v.state ?? 'idle')}
     />
   )
 
-  const tuile = (label: () => string, choisie: () => boolean, clic: () => void, bot: () => JSX.Element) => (
-    <button type="button" class="tuile" aria-pressed={choisie() ? 'true' : 'false'} onClick={clic}>
+  const tuile = (
+    key: string,
+    label: () => string,
+    choisie: () => boolean,
+    clic: () => void,
+    bot: () => JSX.Element
+  ) => (
+    <button
+      key={key}
+      type="button"
+      className="tuile"
+      aria-pressed={choisie() ? 'true' : 'false'}
+      onClick={clic}
+    >
       {bot()}
       <span>{label()}</span>
     </button>
   )
 
   return (
-    <div class="atelier">
+    <div className="atelier">
       <style>{CSS}</style>
 
-      <section class="scene">
-        <div class="apercu">
+      <section className="scene">
+        <div className="apercu">
           <PlushBot
-            character={personnage() ?? undefined}
-            shape={forme()}
-            color={couleur()}
-            state={etat()}
-            expression={expression() ?? undefined}
-            transition={transition()}
-            eyeScale={yeux()}
+            character={personnage ?? undefined}
+            shape={forme}
+            color={couleur}
+            state={etat}
+            expression={expression ?? undefined}
+            transition={transition}
+            eyeScale={yeux}
             size={APERCU}
             ariaLabel="plush preview"
           />
         </div>
 
-        <div class="app">
-          <div class="app-tete">
+        <div className="app">
+          <div className="app-tete">
             <span>In the app — hover a row</span>
             <label>
-              <input type="checkbox" checked={toujours()} onChange={(e) => setToujours(e.currentTarget.checked)} />
+              <input
+                type="checkbox"
+                checked={toujours}
+                onChange={(e) => setToujours(e.currentTarget.checked)}
+              />
               always animate
             </label>
           </div>
-          <For each={TAILLES_APP}>
-            {(taille, i) => (
-              <div class="ligne" onMouseEnter={() => setSurvolee(i())} onMouseLeave={() => setSurvolee(null)}>
-                <span class="avatar">
-                  <PlushBot
-                    character={personnage() ?? undefined}
-                    shape={forme()}
-                    color={couleur()}
-                    state={etat()}
-                    expression={expression() ?? undefined}
-                    transition={transition()}
-                    eyeScale={yeux()}
-                    size={taille}
-                    fps={30}
-                    initialPhase={i() * 0.73}
-                    paused={!toujours() && survolee() !== i()}
-                  />
-                </span>
-                <span class="nom">{NOMS[i()]}</span>
-                <span class="taille">{taille} px</span>
-              </div>
-            )}
-          </For>
+          {TAILLES_APP.map((taille, i) => (
+            <div
+              key={taille}
+              className="ligne"
+              onMouseEnter={() => setSurvolee(i)}
+              onMouseLeave={() => setSurvolee(null)}
+            >
+              <span className="avatar">
+                <PlushBot
+                  character={personnage ?? undefined}
+                  shape={forme}
+                  color={couleur}
+                  state={etat}
+                  expression={expression ?? undefined}
+                  transition={transition}
+                  eyeScale={yeux}
+                  size={taille}
+                  fps={30}
+                  initialPhase={i * 0.73}
+                  paused={!toujours && survolee !== i}
+                />
+              </span>
+              <span className="nom">{NOMS[i]}</span>
+              <span className="taille">{taille} px</span>
+            </div>
+          ))}
         </div>
       </section>
 
-      <aside class="panneau-atelier">
+      <aside className="panneau-atelier">
         <h2>Character</h2>
-        <div class="grille g4">
-          <For each={PLUSH_CHARACTERS}>
-            {(c) =>
-              tuile(
-                () => majuscule(c.id),
-                () => personnage() === c.id,
-                () => setPersonnage(c.id),
-                () => <PlushBot character={c.id} eyeScale={yeux()} size={VIGNETTE} frozenAt={instant('idle')} />
-              )
-            }
-          </For>
+        <div className="grille g4">
+          {PLUSH_CHARACTERS.map((c) =>
+            tuile(
+              c.id,
+              () => majuscule(c.id),
+              () => personnage === c.id,
+              () => setPersonnage(c.id),
+              () => <PlushBot character={c.id} eyeScale={yeux} size={VIGNETTE} frozenAt={instant('idle')} />
+            )
+          )}
         </div>
 
         <h2>{t('panel.shape')}</h2>
-        <div class="grille g4">
-          <For each={PLUSH_SHAPES}>
-            {(s) =>
-              tuile(
-                () => t(`shapes.${s}`),
-                () => !personnage() && forme() === s,
-                () => {
-                  setPersonnage(null)
-                  setForme(s)
-                },
-                () => (
-                  <PlushBot shape={s} color={couleur()} eyeScale={yeux()} size={VIGNETTE} frozenAt={instant('idle')} />
-                )
+        <div className="grille g4">
+          {PLUSH_SHAPES.map((s) =>
+            tuile(
+              s,
+              () => t(`shapes.${s}`),
+              () => !personnage && forme === s,
+              () => {
+                setPersonnage(null)
+                setForme(s)
+              },
+              () => (
+                <PlushBot
+                  shape={s}
+                  color={couleur}
+                  eyeScale={yeux}
+                  size={VIGNETTE}
+                  frozenAt={instant('idle')}
+                />
               )
-            }
-          </For>
+            )
+          )}
         </div>
 
         <h2>{t('panel.expression')}</h2>
-        <Show when={!VISAGE_LIBRE.includes(etat())}>
-          <p class="note">{etiquette(etat())} sets its own face: the expression shows in Idle and Thinking.</p>
-        </Show>
-        <div class="grille g4">
+        {!VISAGE_LIBRE.includes(etat) && (
+          <p className="note">
+            {etiquette(etat)} sets its own face: the expression shows in Idle and Thinking.
+          </p>
+        )}
+        <div className="grille g4">
           {tuile(
-            () => (personnage() ? 'Own face' : t('expressions.neutre')),
-            () => expression() === null,
+            'base',
+            () => (personnage ? 'Own face' : t('expressions.neutre')),
+            () => expression === null,
             () => setExpression(null),
-            () => <Vignette />
+            () => vignette({})
           )}
-          <For each={EXPRESSIONS.filter((e) => personnage() || e.id !== 'neutre')}>
-            {(e) =>
-              tuile(
-                () => t(`expressions.${e.id}`),
-                () => expression() === e.id,
-                () => setExpression(e.id),
-                () => <Vignette expression={e.id} />
-              )
-            }
-          </For>
+          {EXPRESSIONS.filter((e) => personnage || e.id !== 'neutre').map((e) =>
+            tuile(
+              e.id,
+              () => t(`expressions.${e.id}`),
+              () => expression === e.id,
+              () => setExpression(e.id),
+              () => vignette({ expression: e.id })
+            )
+          )}
         </div>
 
         <h2>{t('panel.color')}</h2>
-        <Show when={personnage()}>
-          <p class="note">A character keeps its own colour; pick a shape to tint it.</p>
-        </Show>
-        <div class={`grille g6${personnage() ? ' eteint' : ''}`}>
-          <For each={COLORS}>
-            {(c) => (
-              <button
-                type="button"
-                class="pastille"
-                aria-label={t(`colors.${c.id}`)}
-                aria-pressed={!personnage() && couleur() === c.id ? 'true' : 'false'}
-                onClick={() => {
-                  setPersonnage(null)
-                  setCouleur(c.id)
-                }}
-              >
-                <span style={{ background: c.hex }} />
-              </button>
-            )}
-          </For>
+        {personnage && <p className="note">A character keeps its own colour; pick a shape to tint it.</p>}
+        <div className={`grille g6${personnage ? ' eteint' : ''}`}>
+          {COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="pastille"
+              aria-label={t(`colors.${c.id}`)}
+              aria-pressed={!personnage && couleur === c.id ? 'true' : 'false'}
+              onClick={() => {
+                setPersonnage(null)
+                setCouleur(c.id)
+              }}
+            >
+              <span style={{ background: c.hex }} />
+            </button>
+          ))}
         </div>
 
         <h2>State</h2>
-        <div class="grille g4">
-          <For each={PLUSH_STATES}>
-            {(s) =>
-              tuile(
-                () => etiquette(s),
-                () => etat() === s,
-                () => setEtat(s),
-                () => <Vignette state={s} />
-              )
-            }
-          </For>
+        <div className="grille g4">
+          {PLUSH_STATES.map((s) =>
+            tuile(
+              s,
+              () => etiquette(s),
+              () => etat === s,
+              () => setEtat(s),
+              () => vignette({ state: s })
+            )
+          )}
         </div>
 
         <h2>Body transition</h2>
-        <div class="segments">
-          <For each={PLUSH_TRANSITIONS}>
-            {(tr) => (
-              <button type="button" aria-pressed={transition() === tr ? 'true' : 'false'} onClick={() => setTransition(tr)}>
-                {tr}
-              </button>
-            )}
-          </For>
+        <div className="segments">
+          {PLUSH_TRANSITIONS.map((tr) => (
+            <button
+              key={tr}
+              type="button"
+              aria-pressed={transition === tr ? 'true' : 'false'}
+              onClick={() => setTransition(tr)}
+            >
+              {tr}
+            </button>
+          ))}
         </div>
 
         <h2>Eye size</h2>
-        <div class="curseur">
+        <div className="curseur">
           <input
             type="range"
             min="1"
             max="1.6"
             step="0.05"
-            value={yeux()}
-            onInput={(e) => setYeux(Number(e.currentTarget.value))}
+            value={yeux}
+            onChange={(e) => setYeux(Number(e.currentTarget.value))}
           />
-          <span>{yeux().toFixed(2)}</span>
+          <span>{yeux.toFixed(2)}</span>
         </div>
       </aside>
     </div>

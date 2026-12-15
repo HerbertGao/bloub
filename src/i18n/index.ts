@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createRoot,
-  createSignal,
-  type Accessor,
-  type Setter
-} from 'solid-js'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { ecris, lis } from '@/ui/stockage'
 import { formePlurielle, interpoler } from './format'
 import { choisirLangue, estLangue, type Langue, tagDe } from './langues'
@@ -34,43 +27,32 @@ export type Cle = Chemins<typeof fr>
 
 const languesNavigateur =
   typeof navigator === 'undefined' ? ['fr'] : (navigator.languages ?? [navigator.language])
-let courante!: Accessor<Langue>
-let setCourante!: Setter<Langue>
-let dictionnaire!: Accessor<typeof fr>
-let tag!: Accessor<string>
+let current = choisirLangue(lis('langue'), languesNavigateur)
+const listeners = new Set<() => void>()
+const tag = () => tagDe(current)
+export const langue = () => current
 
-// Singleton reactif de l'application. La racine vit aussi longtemps que le module.
-createRoot(() => {
-  ;[courante, setCourante] = createSignal<Langue>(
-    choisirLangue(lis('langue'), languesNavigateur)
-  )
-  dictionnaire = createMemo(() => dictionnaires[courante()])
-  tag = createMemo(() => tagDe(courante()))
+function subscribe(notify: () => void) {
+  listeners.add(notify)
+  return () => {
+    listeners.delete(notify)
+  }
+}
 
-  createEffect(
-    () => [tag(), t('app.title')] as const,
-    ([languageTag, title]) => {
-      if (typeof document === 'undefined') return
-      document.documentElement.lang = languageTag
-      document.title = title
-    }
-  )
-})
+export function useLanguage() {
+  const language = useSyncExternalStore(subscribe, langue, langue)
+  useLayoutEffect(() => {
+    document.documentElement.lang = tagDe(language)
+    document.title = t('app.title')
+  }, [language])
+  return language
+}
 
-/**
- * Langue courante, en lecture et en ecriture (`v-model` compris).
- *
- * L'ecriture seule ecrit dans le stockage : la langue DETECTEE ne s'y inscrit
- * pas. Sans cette distinction, un premier passage depuis l'Angleterre figerait
- * l'anglais pour toujours, alors que la detection doit rester une hypothese
- * qu'on refait a chaque visite tant que l'utilisateur n'a pas tranche.
- */
-export const langue = courante
-
-export function setLangue(valeur: Langue) {
-  if (!estLangue(valeur)) return
-  setCourante(valeur)
-  ecris('langue', valeur)
+export function setLangue(value: Langue) {
+  if (!estLangue(value)) return
+  current = value
+  ecris('langue', value)
+  for (const listener of listeners) listener()
 }
 
 /** Les formateurs sont chers a construire et relus a chaque image de la piste. */
@@ -95,7 +77,7 @@ function formateur(cle: string, options: Intl.NumberFormatOptions): Intl.NumberF
 export function nombre(valeur: number, decimales = 0): string {
   return formateur(`n${decimales}`, {
     minimumFractionDigits: decimales,
-    maximumFractionDigits: decimales
+    maximumFractionDigits: decimales,
   }).format(valeur)
 }
 
@@ -111,7 +93,7 @@ export function pourcentage(fraction: number): string {
 function brut(cle: Cle): string {
   const noeud = cle
     .split('.')
-    .reduce<unknown>((n, k) => (n as Record<string, unknown>)[k], dictionnaire())
+    .reduce<unknown>((n, k) => (n as Record<string, unknown>)[k], dictionnaires[current])
   return noeud as string
 }
 

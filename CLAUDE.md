@@ -8,7 +8,7 @@ bun run test      # Vitest
 bun run build     # type check, demo build, and package build
 ```
 
-SolidJS + Vite 8 + TS strict + Tailwind 4 (`@tailwindcss/vite` plugin, no
+React 19 + Vite 8 + TS strict + Tailwind 4 (`@tailwindcss/vite` plugin, no
 `tailwind.config.js`), Bun.
 
 Style: 2 spaces, single quotes, **no semicolons**, comments in French. No ESLint
@@ -37,9 +37,9 @@ Details and the reasoning behind each are in [docs/](docs/):
 
 - **`src/bot/` has no framework and no clock.** `engine.sample(t)` is a pure
   function of time. That's what makes `frozenAt`, the state board and the
-  DOM-less tests work. No real-time state, no `Date.now()`, no Vue import. And
+  DOM-less tests work. No real-time state, no `Date.now()`, no React import. And
   **`sample()` must not mutate**: purging a stale previous state during playback
-  makes the engine non-replayable (there's a dedicated test). Shared Vue code goes
+  makes the engine non-replayable (there's a dedicated test). Shared React code goes
   in `src/ui/`.
 - **The montage holds or cuts, it never scales time** (`cycles.ts`). Hence
   `MIN_BLOCK` (0.6 s) and `StateDef.minDuration`, which is read off the state's
@@ -51,7 +51,7 @@ Details and the reasoning behind each are in [docs/](docs/):
   them clip against the silhouette on their own.
 - **The render frame lives in `src/bot/repere.ts`**: `RAYON` (100) and `DEMI_VIEWBOX`
   (158) define what `sample()` returns, so they can't sit in a `<script setup>` where
-  nothing can import them — `export.ts` used to redeclare one by hand. The Vue component
+  nothing can import them — `export.ts` used to redeclare one by hand. The React component
   is a client of the engine, not its definition.
 - **Anything sitting "on" the body must follow its real radius**: `radiusAtAngle`
   (defined in `shape.ts`, applied by `engine.ts`) for the eyes and the notification
@@ -97,7 +97,7 @@ Details and the reasoning behind each are in [docs/](docs/):
 - **One state isn't measured: `swirl`**, the settings view's entry transition. It's
   deliberately outside `SEQUENCE` (a test locks that) and carries both `baseBody`
   and `baseFace`.
-- **`mediabunny` is the only dependency besides Vue, and it must stay a DYNAMIC import.**
+- **`mediabunny` is the only dependency besides React, and it must stay a DYNAMIC import.**
   It encodes the cycle's MP4 (`src/ui/video.ts`). Imported statically it adds **43 kB gzip**
   to the initial bundle, more than the 34 kB that got `vue-i18n` rejected in favour of the
   in-house layer. Behind `await import(...)` it costs 0.7 kB and only arrives when someone
@@ -173,7 +173,7 @@ run it, the component's API. Don't duplicate it here.
 `bun run test` runs in `node` by default. DOM tests ask for `happy-dom` on their first
 line (`// @vitest-environment happy-dom`). `ui/capture.test.ts` mounts `BloubBot.tsx`
 to check the off-screen player — the exported render must be the component's own, not a
-second drawing built beside it. That is also why `vitest.config.ts` carries the Solid plugin.
+second drawing built beside it. That is also why `vitest.config.ts` carries the React plugin.
 Keep the DOM per-file: a global DOM environment would slow the rest of the suite.
 
 `capture.test.ts` is the one that catches what nothing else can — the export defects are

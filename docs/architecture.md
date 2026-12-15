@@ -6,7 +6,7 @@
 prop, the frozen state board and the DOM-less tests possible.
 
 So `src/bot/` must not gain internal state that depends on real time, nor
-`Date.now()`, nor a Vue import. Vue code shared between components (composables,
+`Date.now()`, nor a React import. React code shared between components (hooks,
 display settings) goes in `src/ui/` instead.
 
 **A state change landing inside a fade blends from the frozen frame.** The engine keeps
@@ -53,9 +53,12 @@ layout and a paint, so the price of a bot is *how often it draws* multiplied by
 avatars measured 30 % of a renderer process and 24 % of a GPU process, for a
 shape smaller than a favicon.
 
-Three things follow, and all three live in `BloubBot.tsx`, not in `src/bot/`:
+`BloubBot.tsx` owns playback. Each mounted avatar has a player with its own
+clock. React reads the current frame through `useSyncExternalStore`, and
+changes to props reach the engine after React commits the render. Frozen
+avatars subscribe to neither the shared animation loop nor visibility events.
 
-- **The lists are matched by position, not by object identity** (`keyed={false}`).
+- **React keys preserve the SVG elements across frames.** Eyes and dots use their position. Arcs and gradients use the arc ID.
   `sample()` returns a fresh array every frame, so identity matching destroyed and
   recreated every dot, eye, arc and gradient at the screen's rate. Matched by
   position the nodes live and only their attributes move: about 1300 live nodes

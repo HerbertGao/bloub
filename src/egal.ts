@@ -1,7 +1,7 @@
 /**
  * Egalite de CONTENU pour les donnees d'une image : tableaux, objets plats, nombres, chaines.
- * Le moteur rend des objets neufs a chaque image ; un `createMemo` qui les compare ainsi ne
- * relance pas les lignes d'un `For` dont rien n'a bouge. Le doute (une cle absente d'un cote,
+ * Le moteur rend des objets neufs a chaque image ; `memo` peut ignorer les yeux
+ * dont les attributs sont identiques. Le doute (une cle absente d'un cote,
  * `NaN`) compte comme un changement : on redessine de trop, jamais de moins.
  */
 export function memeContenu(a: unknown, b: unknown): boolean {
