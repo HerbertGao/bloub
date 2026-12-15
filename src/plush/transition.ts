@@ -24,8 +24,7 @@ const MORPH = BotEngine.SHAPE_MORPH
 
 const SHRINK_TIME = MORPH / 2
 
-const DURATION: Record<PlushTransition, number> = {
-  cut: MORPH,
+const DURATION: Record<Exclude<PlushTransition, 'cut'>, number> = {
   warp: MORPH,
   dissolve: MORPH,
   flip: MORPH * 2,
@@ -56,17 +55,13 @@ function transitionFrame(transition: PlushTransition, s: number): TransitionFram
     return INITIAL_FRAME
   }
 
-  const duration = DURATION[transition]
-
-  if (s >= duration) {
+  if (transition === 'cut' || s >= DURATION[transition]) {
     return FINAL_FRAME
   }
 
-  const k = s / duration
+  const k = s / DURATION[transition]
 
   switch (transition) {
-    case 'cut':
-      return { ...FINAL_FRAME, finished: false }
     case 'warp':
     case 'dissolve':
       return {

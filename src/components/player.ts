@@ -1,4 +1,4 @@
-import type { BloubBotProps } from './BloubBot.js'
+import type { AvatarProps } from './BloubBot.js'
 import { BotEngine } from '../core/engine.js'
 import type { BotFrame } from '../core/engine.js'
 import { clamp, easings } from '../core/math.js'
@@ -15,7 +15,7 @@ import { PIXEL_TOLERANCE, observeWidth, stabilizeEyes } from '../utils/subpixel.
 
 const defaultBlocks = defaultCycle().blocks
 
-function settings(props: BloubBotProps) {
+function settings(props: AvatarProps) {
   const value = props.expression ?? DEFAULT_EXPRESSION
 
   return {
@@ -37,7 +37,7 @@ function enterBlock(engine: BotEngine, state: StateId, start: number) {
 
 // The engine and its clock live for the lifetime of this avatar. Changes from React
 // are applied after commit so an interrupted render never mutates playback.
-function createPlayer(initial: BloubBotProps) {
+function createPlayer(initial: AvatarProps) {
   let props = settings(initial)
   const phase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
   const start = props.standalone ? { index: 0, elapsed: phase } : blockAt(props.cycle, phase)
@@ -336,7 +336,7 @@ function createPlayer(initial: BloubBotProps) {
     }
   }
 
-  function update(next: BloubBotProps) {
+  function update(next: AvatarProps) {
     const previous = props
     props = settings(next)
 
@@ -409,22 +409,23 @@ function createPlayer(initial: BloubBotProps) {
       blockStart = clock - elapsed
     }
 
-    // Changes made in a frozen preview are already fully visible when playback resumes.
-    const morphAt = props.frozenAt === undefined ? clock : clock - BotEngine.SHAPE_MORPH
+    // Swap the face with its texture, even when the next animation frame is far away.
+    const cut = props.cut !== undefined && props.cut !== previous.cut
+    const morphAt = cut || props.frozenAt !== undefined ? clock - BotEngine.SHAPE_MORPH : clock
 
-    if (props.radii !== previous.radii) {
-      engine.setShape(props.radii, morphAt)
-      hold(0)
-    }
-
+    const changedShape = props.radii !== previous.radii
     const changedFace = !equalContent(props.face, previous.face)
+
+    if (changedShape) {
+      engine.setShape(props.radii, morphAt)
+    }
 
     if (changedFace) {
       engine.setExpression(props.face, morphAt)
-      hold(0)
     }
 
     if (
+      (!cut && (changedShape || changedFace)) ||
       (props.paused && !previous.paused) ||
       (props.frozenAt === undefined && previous.frozenAt !== undefined)
     ) {
@@ -437,12 +438,14 @@ function createPlayer(initial: BloubBotProps) {
         changedState ||
         props.gaze !== previous.gaze ||
         changedFace ||
-        props.radii !== previous.radii ||
+        changedShape ||
         moved ||
         changedCycle)
     ) {
       lastRenderedBlock = -1
       draw(props.frozenAt, snapshot(props.state ?? engine.state, props.frozenAt))
+    } else if (cut && props.frozenAt === undefined) {
+      draw(clock)
     }
 
     sync()

@@ -13,7 +13,7 @@
 Both components default to a 320 px circle in `ink` with a `neutral` face. Set `size` to change both dimensions in CSS pixels. Use `className`, `style` and `ariaLabel` on the root SVG.
 
 - `BloubBot` uses `paper` for the eyes and distant particles. It accepts CSS colors and defaults to `#f9f9f9`.
-- `PlushBot` uses the selected character’s shape, color and default face. Omit `character` to choose your own shape and color. Set `eyeScale` to adjust eye size and spacing together. It defaults to 1.
+- `PlushBot` uses the selected character’s shape, color and default face. Omit `character` to choose your own shape and color. Set `eyeScale` to adjust eye size and spacing together. It defaults to 1. Use 0 to hide the eyes.
 - Pass a `BotExpression` object to `expression` for a custom face. Use any string for its `id`. Supply a new object when the face changes so cached eye placement stays accurate.
 
 The main entry exports `SHAPES`, `EXPRESSIONS`, `COLORS` and `STATES`. Each entry has an `id`. The plush entry exports `PLUSH_CHARACTERS` with character details and `PLUSH_SHAPES`, `PLUSH_TRANSITIONS` and `PLUSH_STATES` as lists of IDs.
