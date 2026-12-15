@@ -52,12 +52,13 @@ export default function PlushBody(props: PlushBodyProps) {
 
 function WarpCanvas({ passage, size, clock, rendu }: PlushBodyProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const renderer = useRef<ReturnType<typeof creeWarp>>(null)
   const [warp, setWarp] = useState<ReturnType<typeof creeWarp>>(null)
   const cote = Math.round((size ?? COTE_VIEWBOX) * (globalThis.devicePixelRatio || 1))
   const { avant, apres, debut } = passage
   useLayoutEffect(() => {
     if (!avant.url || !apres.url) return
-    const gl = creeWarp(canvas.current!)
+    const gl = (renderer.current ??= creeWarp(canvas.current!))
     if (!gl) return
     let active = true
     void gl.corps(avant.url, apres.url).then(
@@ -70,7 +71,14 @@ function WarpCanvas({ passage, size, clock, rendu }: PlushBodyProps) {
     )
     return () => {
       active = false
-      gl.detruit()
+      // Strict Mode immediately reconnects effects on the same canvas. Losing its
+      // context is irreversible, so dispose only after the last cleanup.
+      queueMicrotask(() => {
+        if (renderer.current === gl && !canvas.current) {
+          gl.detruit()
+          renderer.current = null
+        }
+      })
     }
   }, [avant.url, apres.url])
 

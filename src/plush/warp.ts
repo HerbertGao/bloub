@@ -75,7 +75,7 @@ export interface Warp {
 /** `null` sans WebGL 2 : la peluche retombe alors sur `cut`. */
 export function creeWarp(canvas: HTMLCanvasElement): Warp | null {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: true })
-  if (!gl) return null
+  if (!gl || gl.isContextLost()) return null
 
   const shader = (type: number, src: string) => {
     const s = gl.createShader(type)!
