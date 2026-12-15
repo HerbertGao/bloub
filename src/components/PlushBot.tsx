@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import type { CSSProperties } from 'react'
-import { BloubBot } from './BloubBot.js'
+import { Avatar } from './BloubBot.js'
 import type { BotLayerContext } from './BloubBot.js'
 import { BotEngine } from '../core/engine.js'
 import type { Look } from '../core/engine.js'
@@ -54,7 +54,7 @@ interface PlushBotProps {
   expression?: ExpressionId | BotExpression
   /** How to switch characters, shapes or colors. Defaults to `flip`. Use `cut` to skip the animation. */
   transition?: PlushTransition
-  /** Multiplier for eye size and spacing. Defaults to 1. */
+  /** Multiplier for eye size and spacing. Defaults to 1. Set to 0 to hide the eyes. */
   eyeScale?: number
   /** Width and height of the SVG in CSS pixels. Defaults to 320. */
   size?: number
@@ -293,7 +293,7 @@ function PlushBot(props: PlushBotProps) {
     [state, body.pads, base],
   )
 
-  const preloadEyes = Boolean(body.url) && !fallback && state !== 'asleep'
+  const preloadEyes = Boolean(body.url) && !fallback && state !== 'asleep' && props.eyeScale !== 0
 
   useEffect(() => {
     if (!preloadEyes || typeof Image === 'undefined') {
@@ -324,35 +324,32 @@ function PlushBot(props: PlushBotProps) {
   useLayoutEffect(() => {
     const ctx = context.current
 
-    if (!ctx) {
+    if (!ctx || previous.current === state) {
       return
     }
 
     const before = previous.current
     const t = ctx.clock()
 
-    if (state !== before) {
-      const script = frozen ? frozenGaze : enter(lastLook.current, state)
-      setGaze(() => (time: number) => (lastLook.current = script(time)))
+    const script = frozen ? frozenGaze : enter(lastLook.current, state)
+    setGaze(() => (time: number) => (lastLook.current = script(time)))
 
-      if (frozen) {
-        // Resume from the selected face without replaying an old entrance.
-        lastLook.current = lookOf(state)
-        setPadFade(NO_PAD_FADE)
-      } else if ((before === 'failed') !== (state === 'failed')) {
-        const from = before === 'failed' ? failedPads(body.pads, base) : body.pads
-        setPadFade((fade) => padFadeToggle(fade, from, t))
-      }
-
-      function toggle(current: DotsTrack, on: boolean) {
-        return frozen ? track(on) : dotsToggle(current, on, t, state)
-      }
-
-      setDots((current) => toggle(current, state === 'thinking'))
-      setZs((current) => toggle(current, state === 'asleep'))
-      previous.current = state
+    if (frozen) {
+      // Resume from the selected face without replaying an old entrance.
+      lastLook.current = lookOf(state)
+      setPadFade(NO_PAD_FADE)
+    } else if ((before === 'failed') !== (state === 'failed')) {
+      const from = before === 'failed' ? failedPads(body.pads, base) : body.pads
+      setPadFade((fade) => padFadeToggle(fade, from, t))
     }
 
+    function toggle(current: DotsTrack, on: boolean) {
+      return frozen ? track(on) : dotsToggle(current, on, t, state)
+    }
+
+    setDots((current) => toggle(current, state === 'thinking'))
+    setZs((current) => toggle(current, state === 'asleep'))
+    previous.current = state
     ctx.hold(Math.max(morphOf(state), state === 'failed' ? SHAKE : 0, EMERGE, BotEngine.SHAPE_MORPH))
   }, [state, frozen, frozenGaze, body.pads, base, assetsReady])
 
@@ -395,7 +392,9 @@ function PlushBot(props: PlushBotProps) {
   }
 
   return (
-    <BloubBot
+    <Avatar
+      cut={change.transition === 'cut' ? body.key : undefined}
+      hideEyes={props.eyeScale === 0}
       size={props.size}
       shape={fallback ? shape : body.shape}
       color={fallback ? ink : body.ink}

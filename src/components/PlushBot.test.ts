@@ -284,6 +284,48 @@ describe('plush asset changes', () => {
     expect(bot.body()?.getAttribute('href')).toContain('#3b93f0')
   })
 
+  it('cuts to the new face immediately without restarting the avatar clock', async () => {
+    const bot = mountPlush()
+    const eyes = () =>
+      [...bot.host.querySelectorAll('g[transform*="matrix"]')].map((g) => g.getAttribute('transform'))
+
+    await bot.render({ character: 'vita' })
+    bot.advance(11)
+    const svg = bot.host.querySelector('svg')
+    await bot.render({ character: 'cloe', transition: 'cut' })
+    const first = eyes()
+    expect(first).toHaveLength(2)
+    expect(bot.host.querySelector('svg')).toBe(svg)
+    expect(bot.body()?.getAttribute('href')).toContain('cloe-body')
+    await bot.render({ character: 'cloe', frozenAt: 0.2 })
+    expect(first).toEqual(eyes())
+  })
+
+  it('keeps a resting avatar paused through a cut and allows the next flip', async () => {
+    const bot = mountPlush()
+    await bot.render({ character: 'vita' })
+    bot.advance()
+    await bot.render({ character: 'cloe', transition: 'cut' })
+    expect(bot.running()).toBe(false)
+
+    await bot.render({ character: 'nexo', transition: 'flip' })
+    expect(bot.running()).toBe(true)
+    expect(bot.body()?.getAttribute('href')).toContain('cloe-body')
+    bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('nexo-body')
+    expect(bot.running()).toBe(false)
+  })
+
+  it('hides the eyes at zero scale without fetching the pads', async () => {
+    const bot = mountPlush()
+    await bot.render({ character: 'nexo', eyeScale: 0, frozenAt: 1 })
+    expect(bot.images).toEqual([])
+    expect(bot.host.querySelectorAll('image')).toHaveLength(1)
+    expect(bot.body()).toBeTruthy()
+    await bot.render({ character: 'nexo', eyeScale: 1, frozenAt: 1 })
+    expect(eyesHidden(bot.host)).toBe(false)
+  })
+
   it('retains the previous body and eyes if a replacement fails, then accepts a new tint', async () => {
     const bot = mountPlush()
     await bot.render({ character: 'nexo' })

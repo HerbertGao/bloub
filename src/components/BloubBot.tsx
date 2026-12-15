@@ -1,5 +1,5 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, ReactNode, Ref } from 'react'
+import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react'
 import { NOTIF_BLUE } from '../core/decor.js'
 import type { BotFrame } from '../core/engine.js'
 import type { GazeScript } from '../core/gaze.js'
@@ -101,6 +101,11 @@ interface BloubBotProps {
   style?: CSSProperties
 }
 
+interface AvatarProps extends BloubBotProps {
+  cut?: string
+  hideEyes?: boolean
+}
+
 /**
  * Renders an animated SVG avatar with a flat body or a custom layer.
  * Use `state` for one animation or pass `cycle` and `playing` for a repeating sequence.
@@ -112,7 +117,9 @@ interface BloubBotProps {
  * <BloubBot shape="ghost" expression="curious" color="purple" size={96} />
  * ```
  */
-function BloubBot(props: BloubBotProps) {
+const BloubBot: (props: BloubBotProps) => ReactElement = Avatar
+
+function Avatar(props: AvatarProps) {
   const [player] = useState(() => createPlayer(props))
   const svg = useRef<SVGSVGElement>(null)
 
@@ -140,7 +147,8 @@ function BloubBot(props: BloubBotProps) {
 
   const uid = useId()
   const maskId = `bot-mask-${uid}`
-  const frame = useSyncExternalStore(player.subscribe, player.frame, player.frame)
+  const sample = useSyncExternalStore(player.subscribe, player.frame, player.frame)
+  const frame = props.hideEyes ? { ...sample, eyes: [] } : sample
   const { size = 320, color, paper = '#f9f9f9' } = props
   const ink = inkColor(color)
   const { notch, notif, arcs } = frame
@@ -261,5 +269,5 @@ function BloubBot(props: BloubBotProps) {
   )
 }
 
-export { BloubBot }
-export type { BloubBotRef, BotLayerContext, BloubBotProps }
+export { Avatar, BloubBot }
+export type { AvatarProps, BloubBotRef, BotLayerContext, BloubBotProps }

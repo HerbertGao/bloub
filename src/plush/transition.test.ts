@@ -15,7 +15,7 @@ describe('body transitions', () => {
     for (const t of PLUSH_TRANSITIONS) {
       const before = transitionFrame(t, -STEP_SIZE)
       expect([before.body, before.sx, before.sy, before.switched], t).toEqual(['before', 1, 1, false])
-      const end = transitionFrame(t, DURATION[t])
+      const end = transitionFrame(t, t === 'cut' ? 0 : DURATION[t])
       expect([end.body, end.blend, end.sx, end.sy, end.switched, end.finished], t).toEqual([
         'after',
         1,

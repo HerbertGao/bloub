@@ -125,7 +125,7 @@ function PlushLayer(props: PlushLayerProps) {
   const sleep = dotsVisibility(props.zs, t)
 
   const recoil =
-    eyeScale === 1
+    eyeScale === 1 || !frame.eyes.length
       ? null
       : faceGrowth(
           frame.eyes.map((eye) => {
@@ -223,7 +223,7 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
   const oy = pad.dy * BODY_RADIUS + dy
   const cx = ox + (lid?.x ?? 0)
   const cy = oy + (lid?.y ?? 0)
-  const transform = `translate(${ox},${oy}) ${eye.matrix}${scale && scale !== 1 ? ` scale(${scale})` : ''}`
+  const transform = `translate(${ox},${oy}) ${eye.matrix}${scale !== 1 ? ` scale(${scale})` : ''}`
 
   function drawPad(p: PlushPad, slices: PadPiece[], opacity: number) {
     return (
