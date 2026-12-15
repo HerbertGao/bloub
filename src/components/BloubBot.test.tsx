@@ -665,6 +665,31 @@ describe('playback and fixed frames', () => {
     }
   })
 
+  it('switches from a custom cycle to the requested standalone state', () => {
+    const p = player({ cycle: [makeBlock('thinking')], playing: true })
+    try {
+      p.update({ state: 'notify' })
+      p.advance(17, 62.5)
+      expect(p.frame()).toEqual(new BotEngine(100, 'notify').sample(1))
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('aligns the pose with the block offset when playback starts after a delay', () => {
+    const props = { cycle: [makeBlock('burst')], elapsed: 0, onElapsedChange: vi.fn() }
+    const p = player(props)
+    try {
+      p.advance(151)
+      p.update({ ...props, playing: true })
+      p.advance(25)
+      expect(props.onElapsedChange.mock.lastCall?.[0]).toBeCloseTo(0.5)
+      expect(p.frame().dots).toHaveLength(3)
+    } finally {
+      p.dispose()
+    }
+  })
+
   it('holds cycle progress during settling and resumes from the same offset', () => {
     const moved = vi.fn()
     const cycle = (['wide', 'notify'] as const).map((state) => ({ state, duration: 0.15 }))
@@ -817,30 +842,35 @@ describe('playback and fixed frames', () => {
 it('keeps a manually sampled frame when a controlled parent echoes its state', () => {
   const ref = createRef<BloubBotRef>()
   let time = 0
+  let frame: BotFrame | undefined
 
-  function Preview() {
+  function Preview({ at }: { at: number }) {
     const [state, setState] = useState<StateId>('idle')
 
     return (
       <BloubBot
         ref={ref}
-        frozenAt={0}
+        frozenAt={at}
         state={state}
         onStateChange={setState}
         layer={(ctx) => {
           time = ctx.time()
+          frame = ctx.frame()
           return null
         }}
       />
     )
   }
 
-  const dispose = render(<Preview />, document.createElement('div'))
+  const root = createRoot(document.createElement('div'))
 
   try {
+    flushSync(() => root.render(<Preview at={0} />))
     flushSync(() => ref.current!.renderAt(3))
     expect(time).toBe(3)
+    flushSync(() => root.render(<Preview at={1} />))
+    expect(frame).toEqual(new BotEngine(100, 'thinking').sample(1))
   } finally {
-    dispose()
+    root.unmount()
   }
 })
