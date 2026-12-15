@@ -240,7 +240,8 @@ function createPlayer(initial: BloubBotProps) {
     }
 
     if (!aiming) {
-      turnSince = clock
+      // Continue an active gaze or release from its current pose.
+      turnSince = clock < releaseUntil || (props.gaze && clock > phase) ? -Infinity : clock
     }
 
     const halfWidth = Math.max(1, window.innerWidth / 2)
@@ -254,6 +255,8 @@ function createPlayer(initial: BloubBotProps) {
         pointer: pointer !== null,
       }),
       clock,
+      // The first 360° target already faces forward. Only smooth subsequent samples.
+      clock === turnSince ? 0 : BotEngine.LOOK_MORPH,
     )
 
     aiming = true
