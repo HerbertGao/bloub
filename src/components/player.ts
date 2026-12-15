@@ -20,6 +20,7 @@ function settings(props: BloubBotProps) {
 
   return {
     ...props,
+    standalone: !props.cycle && !props.playing && props.block === undefined,
     cycle: props.cycle ?? defaultBlocks,
     radii: SHAPE_BY_ID.get(props.shape ?? DEFAULT_SHAPE)?.radii ?? null,
     face: typeof value === 'string' ? (EXPRESSION_BY_ID.get(value) ?? null) : value,
@@ -39,10 +40,7 @@ function enterBlock(engine: BotEngine, state: StateId, start: number) {
 function createPlayer(initial: BloubBotProps) {
   let props = settings(initial)
   const phase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
-  const start =
-    !initial.cycle && !initial.playing && initial.block === undefined
-      ? { index: 0, elapsed: phase }
-      : blockAt(props.cycle, phase)
+  const start = props.standalone ? { index: 0, elapsed: phase } : blockAt(props.cycle, phase)
   let index = props.block !== undefined && props.cycle[props.block] ? props.block : start.index
   let elapsed = props.elapsed ?? (props.block === undefined ? start.elapsed : 0)
   const firstState = props.state ?? props.cycle[index]?.state ?? 'idle'
@@ -359,17 +357,27 @@ function createPlayer(initial: BloubBotProps) {
     const moved = props.block !== undefined && props.block !== index && props.block !== previous.block
     const blocks = props.cycle
     const changedCycle = !equalContent(blocks, previous.cycle)
+    const leavingCycle = changedCycle && props.standalone
+
+    if (leavingCycle) {
+      index = 0
+      elapsed = 0
+      blockStart = clock
+    }
 
     const current = blocks[index]
     const selected = props.state ?? current?.state ?? 'idle'
     const echoed =
       manualState !== undefined && props.state === manualState && props.frozenAt === previous.frozenAt
-    const changedState = props.state !== previous.state && !echoed
+    const changedState = (leavingCycle || props.state !== previous.state) && !echoed
     manualState = undefined
 
     if (changedCycle) {
       lastRenderedBlock = -1
     }
+
+    // The current pose keeps animating while the cycle is stopped.
+    const offset = props.elapsed ?? elapsed
 
     if (moved) {
       apply(props.block!)
@@ -379,10 +387,12 @@ function createPlayer(initial: BloubBotProps) {
       props.playing &&
       !previous.playing &&
       current &&
-      (current.state !== engine.state || (props.elapsed !== undefined && props.elapsed !== elapsed))
+      (current.state !== engine.state ||
+        offset !== elapsed ||
+        Math.abs(clock - blockStart - elapsed) > TIME_EPSILON)
     ) {
-      apply(index, props.elapsed ?? elapsed)
-    } else if (changedCycle && current && current.state !== engine.state) {
+      apply(index, offset)
+    } else if (changedCycle && !props.standalone && current && current.state !== engine.state) {
       const duration = current.duration
       apply(index, duration > 0 ? phase % duration : 0)
     } else if (changedState && engine.state !== selected) {
@@ -432,7 +442,7 @@ function createPlayer(initial: BloubBotProps) {
         changedCycle)
     ) {
       lastRenderedBlock = -1
-      draw(props.frozenAt, snapshot(engine.state, props.frozenAt))
+      draw(props.frozenAt, snapshot(props.state ?? engine.state, props.frozenAt))
     }
 
     sync()
