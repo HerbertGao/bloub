@@ -173,6 +173,15 @@ const TEAR = polyPath(hullOfCircles(0, 0, 0.118, 0, 0.172, 0.012))
 
 const TRI_ORBIT = 0.213
 
+// A transition needs both starting angles before it samples either complete pose.
+function rotationAt(id: StateId, t: number): number {
+  if (id === 'orbit') {
+    return -TAU * 1.25 * t * easings.easeInOutCubic(clamp(t / 0.35))
+  }
+
+  return id === 'alert' ? (17.7 * Math.PI) / 180 : 0
+}
+
 function spinningTriangle(rot: number): Silhouette {
   return silhouette('triangle', {
     rot,
@@ -184,9 +193,8 @@ function spinningTriangle(rot: number): Silhouette {
 /** Return a thinking dot's pulse strength (0 to 1) at `t` seconds. Dot indices start at zero. */
 function dotPulse(t: number, index: number): number {
   const p = ((((t - index * 0.5) / 1.5) % 1) + 1) % 1
-  const k = p < 0.5 ? 0.5 - 0.5 * Math.cos(p * TAU) : 0
 
-  return clamp(k * 2)
+  return p < 0.5 ? 0.5 - 0.5 * Math.cos(2 * p * TAU) : 0
 }
 
 /** All built-in states, including those outside the default playback sequence. */
@@ -292,7 +300,7 @@ const STATES: StateDef[] = [
       const x = travel * (1 - back) + 0.1 * back
 
       const buzz = Math.sin(t * 2.5 * TAU) * 0.005
-      const tilt = (17.7 * Math.PI) / 180
+      const tilt = rotationAt('alert', t)
 
       return base({
         sil: barItalic({
@@ -458,8 +466,7 @@ const STATES: StateDef[] = [
     baseBody: false,
     blinkIn: false,
     pose: (t) => {
-      const ramp = easings.easeInOutCubic(clamp(t / 0.35))
-      const rot = -TAU * 1.25 * t * ramp
+      const rot = rotationAt('orbit', t)
 
       const back = easings.easeInOutCubic(clamp((t - 1.6) / 0.9))
       const tri = spinningTriangle(rot)
@@ -603,5 +610,5 @@ const SEQUENCE: StateId[] = [
   'comet',
 ]
 
-export { dotPulse, STATES, STATE_BY_ID, POSES, SEQUENCE }
+export { dotPulse, rotationAt, STATES, STATE_BY_ID, POSES, SEQUENCE }
 export type { EyeCfg, Pose, StateId, StateDef }

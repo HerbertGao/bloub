@@ -1,5 +1,5 @@
 import { DOT_PEAK, DOT_R, DOT_X } from '../core/decor.js'
-import { BotEngine } from '../core/engine.js'
+import { BotEngine, lerpLook } from '../core/engine.js'
 import type { Look } from '../core/engine.js'
 import { EXPRESSION_BY_ID } from '../core/expressions.js'
 import type { BotExpression, ExpressionId } from '../core/expressions.js'
@@ -85,19 +85,6 @@ const ASLEEP_LOOK: Look = {
 
 function lookOf(state: PlushState): Look {
   return state === 'thinking' ? THINK_LOOK : state === 'asleep' ? ASLEEP_LOOK : REST_LOOK
-}
-
-function lerpLook(a: Look, b: Look, t: number): Look {
-  return {
-    yaw: lerp(a.yaw, b.yaw, t),
-    pitch: lerp(a.pitch, b.pitch, t),
-    mix: lerp(a.mix, b.mix, t),
-    spin: lerp(a.spin, b.spin, t),
-    wander: lerp(a.wander, b.wander, t),
-    ...(a.blink === undefined && b.blink === undefined
-      ? {}
-      : { blink: lerp(a.blink ?? 1, b.blink ?? 1, t) }),
-  }
 }
 
 function glide(from: Look, to: Look, duration: number): GazeScript {
