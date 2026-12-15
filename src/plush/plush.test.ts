@@ -156,7 +156,7 @@ describe('plush timings', () => {
 })
 
 function playFrames(
-  radii: number[] | null,
+  radii: readonly number[] | null,
   face: BotExpression,
   changes: Change[],
   end: number,

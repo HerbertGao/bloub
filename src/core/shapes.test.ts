@@ -74,7 +74,7 @@ function eyeContour(eye: RenderedEye) {
 const SAMPLE_TIMES = 60
 const STEP_SIZE = 1 / 20
 
-function overflow(state: StateId, radii: number[], expr: (typeof EXPRESSIONS)[number] | null) {
+function overflow(state: StateId, radii: readonly number[], expr: (typeof EXPRESSIONS)[number] | null) {
   const e = new BotEngine(R, state, radii, expr)
   let maxChange = 0
 
@@ -211,7 +211,7 @@ describe('custom body shapes', () => {
 
     const circle = SHAPE_BY_ID.get('circle')!.radii
 
-    function shapeMorph(radii: number[]) {
+    function shapeMorph(radii: readonly number[]) {
       return reversals(
         trajectory(() => {
           const e = new BotEngine(R, 'idle', circle, null)
@@ -222,11 +222,11 @@ describe('custom body shapes', () => {
       )
     }
 
-    function atRest(radii: number[]) {
+    function atRest(radii: readonly number[]) {
       return reversals(trajectory(() => new BotEngine(R, 'idle', radii, null), 3))
     }
 
-    function expressionMorphs(radii: number[]) {
+    function expressionMorphs(radii: readonly number[]) {
       return EXPRESSIONS.map((expr) =>
         reversals(
           trajectory(() => {

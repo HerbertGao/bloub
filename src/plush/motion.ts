@@ -2,7 +2,7 @@ import { DOT_PEAK, DOT_R, DOT_X } from '../core/decor.js'
 import { BotEngine, lerpLook } from '../core/engine.js'
 import type { Look } from '../core/engine.js'
 import { EXPRESSION_BY_ID } from '../core/expressions.js'
-import type { BotExpression, ExpressionId } from '../core/expressions.js'
+import type { BotExpression } from '../core/expressions.js'
 import { blinkScale } from '../core/face.js'
 import { clamp, easings, lerp, TAU } from '../core/math.js'
 import { dotPulse, STATE_BY_ID } from '../core/states.js'
@@ -125,7 +125,7 @@ const CLOSED_LID = {
 }
 
 const ASLEEP_FACE: BotExpression = {
-  id: 'plush-asleep' as ExpressionId,
+  id: 'plush-asleep',
   gaze: sleepy.gaze,
   split: sleepy.split,
   eyes: [{ ...CLOSED_LID }, { ...CLOSED_LID }],
@@ -161,7 +161,7 @@ function failedFace(base: BotExpression): BotExpression {
     }
 
     face = {
-      id: `${base.id}-failed` as ExpressionId,
+      id: `${base.id}-failed`,
       gaze: { ...sad.gaze },
       split: base.split,
       eyes: [activeEye(0), activeEye(1)],

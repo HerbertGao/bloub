@@ -329,21 +329,29 @@ function PlushBot(props: PlushBotProps) {
     const t = ctx.clock()
 
     if (state !== before) {
-      const script = enter(lastLook.current, state)
+      const script = frozen ? frozenGaze : enter(lastLook.current, state)
       setGaze(() => (time: number) => (lastLook.current = script(time)))
 
-      if (!frozen && (before === 'failed') !== (state === 'failed')) {
+      if (frozen) {
+        // Resume from the selected face without replaying an old entrance.
+        lastLook.current = lookOf(state)
+        setPadFade(NO_PAD_FADE)
+      } else if ((before === 'failed') !== (state === 'failed')) {
         const from = before === 'failed' ? failedPads(body.pads, base) : body.pads
         setPadFade((fade) => padFadeToggle(fade, from, t))
       }
 
-      setDots((current) => dotsToggle(current, state === 'thinking', t, state))
-      setZs((current) => dotsToggle(current, state === 'asleep', t, state))
+      function toggle(current: DotsTrack, on: boolean) {
+        return frozen ? track(on) : dotsToggle(current, on, t, state)
+      }
+
+      setDots((current) => toggle(current, state === 'thinking'))
+      setZs((current) => toggle(current, state === 'asleep'))
       previous.current = state
     }
 
     ctx.hold(Math.max(morphOf(state), state === 'failed' ? SHAKE : 0, EMERGE, BotEngine.SHAPE_MORPH))
-  }, [state, frozen, body.pads, base, assetsReady])
+  }, [state, frozen, frozenGaze, body.pads, base, assetsReady])
 
   const visible = useMemo(
     () => ({

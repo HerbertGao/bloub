@@ -54,7 +54,7 @@ interface BloubBotProps {
   color?: string
   /** Preset ID or custom face for `idle` and `swirl`. Defaults to `neutral`. */
   expression?: ExpressionId | BotExpression
-  /** Color behind the eye cutouts and distant particles. Defaults to `#f9f9f9`. */
+  /** CSS color behind the eye cutouts and distant particles. Defaults to `#f9f9f9`. */
   paper?: string
   /** Accessible name for the SVG. Defaults to "Animated Bloub avatar". */
   ariaLabel?: string
@@ -64,7 +64,7 @@ interface BloubBotProps {
    */
   frozenAt?: number
   /** Ordered playback blocks. Defaults to the blocks from `defaultCycle()`. */
-  cycle?: Block[]
+  cycle?: readonly Block[]
   /** Track a non-touch pointer in `idle` and `swirl`. Enabling this takes priority over `gaze`. */
   follow?: boolean
   /** Compute a look from seconds since the script started. Pass `null` to clear it. */
@@ -81,18 +81,16 @@ interface BloubBotProps {
   fps?: number
   /** Suspend playback offscreen or in a hidden tab. Defaults to `true`. */
   autoPause?: boolean
-  /** Stop at rest after transitions settle. Pointer tracking keeps the clock active. */
+  /** Pause the cycle and stop drawing once transitions settle. Pointer tracking stays active. */
   paused?: boolean
   /** Starting offset in seconds, read once on mount and ignored when `frozenAt` is set. */
   initialPhase?: number
-  /** Render custom SVG content in place of the flat body, eyes, particles and badge. */
+  /** Replace the body, eyes, particles and badge. Orbit paths still surround this layer. */
   layer?: (context: BotLayerContext) => ReactNode
   /** Receives the new block index when `seek` or automatic playback moves to a different block. */
   onBlockChange?: (value: number) => void
   /** Receives the block's state when a block is applied or `renderAt` enters a different block. */
   onStateChange?: (value: StateId) => void
-  /** This callback is currently unused. Control playback with the `playing` prop. */
-  onPlayingChange?: (value: boolean) => void
   /** Receives elapsed seconds within the block when it is applied and on each playback tick. */
   onElapsedChange?: (value: number) => void
   /** Access the SVG element, `seek` and `renderAt` through a `BloubBotRef`. */

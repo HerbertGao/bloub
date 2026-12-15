@@ -10,7 +10,7 @@ interface Point {
 /** Radial body outline with a transform. Equal angular spacing lets shapes blend sample by sample. */
 interface Silhouette {
   /** Distances from the center in body units, clockwise from the positive x-axis. */
-  radii: number[]
+  radii: readonly number[]
   /** Rotation in radians. */
   rot: number
   /** Horizontal center in body units. */
@@ -175,7 +175,7 @@ function hullOfCircles(
   return pts
 }
 
-function radiusAtAngle(radii: number[], angle: number): number {
+function radiusAtAngle(radii: readonly number[], angle: number): number {
   const n = radii.length
   const t = ((((angle / TAU) % 1) + 1) % 1) * n
   const i = Math.floor(t)

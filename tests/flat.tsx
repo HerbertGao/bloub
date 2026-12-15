@@ -1,25 +1,15 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BloubBot, defaultCycle } from '@meowsora/bloub'
+import { BloubBot, EXPRESSIONS, defaultCycle } from '@meowsora/bloub'
 import type { BloubBotRef, StateId } from '@meowsora/bloub'
 
 function FlatAvatar() {
-  const [playing, setPlaying] = useState(true)
   const bot = useRef<BloubBotRef>(null)
   const state: StateId = 'orbit'
+  const cycle = [{ state, duration: 3 }, ...defaultCycle().blocks] as const
+  const face = { ...EXPRESSIONS[0]!, id: 'my-face' }
 
-  return (
-    <BloubBot
-      ref={bot}
-      shape="ghost"
-      color="blue"
-      expression="curious"
-      state={state}
-      cycle={defaultCycle().blocks}
-      playing={playing}
-      onPlayingChange={setPlaying}
-    />
-  )
+  return <BloubBot ref={bot} shape="ghost" color="blue" expression={face} cycle={cycle} playing />
 }
 
 createRoot(document.getElementById('app')!).render(<FlatAvatar />)

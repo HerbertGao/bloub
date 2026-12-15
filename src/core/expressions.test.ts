@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotEngine } from './engine'
+import type { RenderedEye } from './engine'
 import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions'
 import { radiusAtAngle } from './contour'
 import { SHAPE_BY_ID } from './shapes'
@@ -8,15 +9,13 @@ function circle() {
   return SHAPE_BY_ID.get('circle')!.radii
 }
 
-function transitionFrame(matrix: string, w: number, h: number) {
-  const [a, b, c, d, e, f] = /matrix\(([^)]+)\)/.exec(matrix)![1]!.split(',').map(Number) as number[]
-
+function transitionFrame({ coefficients: [a, b, c, d, x, y] }: RenderedEye, w: number, h: number) {
   return {
-    x: e!,
-    y: f!,
-    width: Math.hypot(a!, b!) * w,
-    height: Math.hypot(c!, d!) * h,
-    axis: (Math.atan2(d!, c!) * 180) / Math.PI - 90,
+    x,
+    y,
+    width: Math.hypot(a, b) * w,
+    height: Math.hypot(c, d) * h,
+    axis: (Math.atan2(d, c) * 180) / Math.PI - 90,
   }
 }
 
@@ -51,9 +50,7 @@ describe('expression catalogue', () => {
       const f = new BotEngine(100, 'idle', circle(), EXPRESSION_BY_ID.get(id)!).sample(1)
       const e = EXPRESSION_BY_ID.get(id)!
 
-      return f.eyes.map(
-        (eyeConfig, i) => transitionFrame(eyeConfig.matrix, e.eyes[i]!.w, e.eyes[i]!.h).axis,
-      )
+      return f.eyes.map((eyeConfig, i) => transitionFrame(eyeConfig, e.eyes[i]!.w, e.eyes[i]!.h).axis)
     }
 
     const angry = angles('angry')
@@ -71,7 +68,7 @@ describe('expression catalogue', () => {
       expect(f.eyes, e.id).toHaveLength(2)
 
       for (let i = 0; i < 2; i++) {
-        const r = transitionFrame(f.eyes[i]!.matrix, e.eyes[i]!.w, e.eyes[i]!.h)
+        const r = transitionFrame(f.eyes[i]!, e.eyes[i]!.w, e.eyes[i]!.h)
 
         const half = Math.hypot(r.width, r.height) / 2
         const edge = radiusAtAngle(circle(), Math.atan2(r.y, r.x)) * 100

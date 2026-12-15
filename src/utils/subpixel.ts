@@ -51,7 +51,7 @@ function observeWidth(element: Element, callback: (width: number) => void): Resi
   }
 
   const observer = new ResizeObserver((entries) => {
-    const entry = entries[entries.length - 1]
+    const entry = entries.at(-1)
 
     if (!entry) {
       return

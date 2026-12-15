@@ -517,6 +517,7 @@ describe('playback and fixed frames', () => {
     return {
       update,
       timer,
+      ref,
       advance(count: number, step = 20) {
         for (let i = 0; i < count; i++) {
           timer.advance((now += step))
@@ -636,6 +637,129 @@ describe('playback and fixed frames', () => {
       })
       p.advance(1200, 50)
       expect(moved).toHaveBeenCalledTimes(60)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('counts elapsed time from a first animation frame timestamp of zero', () => {
+    const onElapsedChange = vi.fn()
+    const p = player({ playing: true, onElapsedChange })
+    try {
+      p.timer.advance(0)
+      p.timer.advance(20)
+      expect(onElapsedChange).toHaveBeenLastCalledWith(0.02)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('starts a standalone animation at its own phase', () => {
+    const p = player({ state: 'orbit', initialPhase: 2.5 })
+    try {
+      expect(p.frame()).toEqual(new BotEngine(100, 'orbit').sample(2.5))
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('holds cycle progress during settling and resumes from the same offset', () => {
+    const moved = vi.fn()
+    const cycle = (['wide', 'notify'] as const).map((state) => ({ state, duration: 0.15 }))
+    const props = { playing: true, cycle, onBlockChange: moved }
+    const p = player(props)
+    try {
+      p.advance(6)
+      p.update({ ...props, paused: true })
+      p.advance(100)
+      expect(p.timer.running).toBe(false)
+      expect(moved).not.toHaveBeenCalled()
+      p.update(props)
+      p.advance(3)
+      expect(moved).not.toHaveBeenCalled()
+      p.advance(1)
+      expect(moved).toHaveBeenCalledExactlyOnceWith(1)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('preserves an in-progress transition when playback toggles', () => {
+    const cycle = (['idle', 'thinking'] as const).map((state) => ({ state, duration: 2 }))
+    const p = player({ playing: true, cycle })
+    try {
+      p.advance(103)
+      const before = p.frame().eyes[0]!.alpha
+      p.update({ playing: false, cycle })
+      p.update({ playing: true, cycle })
+      p.advance(1, 1)
+      expect(p.frame().eyes[0]!.alpha).toBeCloseTo(before, 1)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('restores the settled paused frame after leaving a frozen preview', () => {
+    const props = { paused: true, state: 'thinking' as const }
+    const p = player(props)
+    try {
+      p.advance(80)
+      const settled = p.frame()
+      p.update({ ...props, frozenAt: 5 })
+      expect(p.frame()).not.toEqual(settled)
+      p.update(props)
+      p.advance(1)
+      expect(p.frame()).toEqual(settled)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it.each([true, false])('accepts later state changes after a manual preview (frozen = %s)', (frozen) => {
+    const props = { onStateChange: vi.fn(), frozenAt: frozen ? 0 : undefined }
+    const p = player({ ...props, state: 'idle' })
+    try {
+      p.renderAt(3)
+      p.advance(30)
+      p.update({ ...props, state: 'thinking', frozenAt: frozen ? 1 : undefined })
+      p.advance(60)
+      expect(p.frame().dots).toHaveLength(2)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('blends from the pointer back to a scripted gaze', () => {
+    const gaze = () => ({ yaw: 40, pitch: 0, mix: 1, spin: 0, wander: 0 })
+    const p = player({ follow: true, gaze })
+    try {
+      vi.spyOn(p.ref.current!.svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { clientX: -500, clientY: 50, pointerType: 'mouse' }),
+      )
+      p.advance(100)
+      const before = p.frame().eyes[0]!.coefficients[4]
+      expect(before).toBeLessThan(0)
+      p.update({ gaze })
+      p.advance(1)
+      expect(Math.abs(p.frame().eyes[0]!.coefficients[4] - before)).toBeLessThan(12)
+      p.advance(60)
+      expect(p.frame().eyes[0]!.coefficients[4]).toBeGreaterThan(0)
+    } finally {
+      p.dispose()
+    }
+  })
+
+  it('keeps intermediate transitions on a tick spanning two boundaries', () => {
+    const cycle = (['idle', 'thinking', 'wink'] as const).map((state) => ({
+      state,
+      duration: state === 'wink' ? 1 : 0.02,
+    }))
+    const p = player({ cycle, playing: true })
+    try {
+      p.advance(2, 60)
+      const live = p.frame()
+      expect(live).toEqual(p.renderAt(0.06))
     } finally {
       p.dispose()
     }

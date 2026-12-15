@@ -14,6 +14,11 @@ type Direction = -1 | 0 | 1
 const YAW_DRIFT = 5.5 + 1.6
 const PITCH_DRIFT = 4.2 + 1.3
 
+// Fade the far eye out before its projected capsule becomes edge-on.
+function eyeVisibility(depth: number) {
+  return clamp((depth - 0.02) / 0.1)
+}
+
 // Project the eye centers and local axes together for fitting and rendering.
 function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
   const poses = eyePoses(face.gaze, scale, face.split)
@@ -48,11 +53,11 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
 
   const [left, right] = poses
 
-  if (left.depth > 0.02 && right.depth > 0.02) {
-    const halfGap = Math.max(0, ((span / 2 + 0.02) * scale - (right.x - left.x)) / 2)
-    left.x -= halfGap
-    right.x += halfGap
-  }
+  // Ease the spacing correction in as the far eye rotates into view.
+  const visibility = eyeVisibility(Math.min(left.depth, right.depth))
+  const halfGap = Math.max(0, ((span / 2 + 0.02) * scale - (right.x - left.x)) / 2) * visibility
+  left.x -= halfGap
+  right.x += halfGap
 
   return poses
 }
@@ -65,7 +70,7 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
   const poses = projectEyes(face, sil, 1)
 
   for (const [i, e] of poses.entries()) {
-    if (e.depth <= 0.02) {
+    if (!eyeVisibility(e.depth)) {
       continue
     }
 
@@ -87,7 +92,7 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
 
 // Push the whole face in from each protruding point, across all sampled directions.
 // Compute once per shape and face so the correction stays fixed during gaze drift.
-function solveOffsets(radii: number[], points: Point[]): Point {
+function solveOffsets(radii: readonly number[], points: Point[]): Point {
   let x = 0
   let y = 0
 
@@ -118,12 +123,17 @@ function solveOffsets(radii: number[], points: Point[]): Point {
 
 const ZERO_OFFSET = { x: 0, y: 0 }
 
-const offsets = new WeakMap<number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
+const offsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
 const presets = new Map(
   [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
 )
 
-function computeOffset(face: FaceGeometry, radii: number[], pose: Pose, direction: Direction): Point {
+function computeOffset(
+  face: FaceGeometry,
+  radii: readonly number[],
+  pose: Pose,
+  direction: Direction,
+): Point {
   const points: Point[] = []
   const sil = { ...pose.sil, radii }
   const { yaw, pitch, roll } = face.gaze
@@ -146,7 +156,7 @@ function blendPoint(a: Point, b: Point, t: number): Point {
 }
 
 // Cache source expressions by identity. Blended and custom faces can reuse a preset ID.
-function eyeOffset(radii: number[], state: StateId, expr: BotExpression, look: Look): Point {
+function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression, look: Look): Point {
   const pose = presets.get(state)
 
   if (!pose) {
@@ -181,4 +191,4 @@ function eyeOffset(radii: number[], state: StateId, expr: BotExpression, look: L
   return look.mix === 1 ? target : blendPoint(fit(0), target, look.mix)
 }
 
-export { eyeOffset, projectEyes }
+export { eyeOffset, eyeVisibility, projectEyes }

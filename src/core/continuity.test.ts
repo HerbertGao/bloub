@@ -3,9 +3,47 @@ import { BotEngine } from './engine'
 import { EXPRESSION_BY_ID } from './expressions'
 import { REST_GAZE, liveliness } from './face'
 import { SHAPE_BY_ID } from './shapes'
-import { dotPulse } from './states'
+import { dotPulse, rotationAt, STATES } from './states'
 
 describe('animation continuity', () => {
+  it('uses the sampled rotation of each state when choosing the direction of a turn', () => {
+    for (const state of STATES) {
+      for (const t of [0, 0.25, 0.75, state.duration]) {
+        expect(rotationAt(state.id, t)).toBe(state.pose(t).sil.rot)
+      }
+    }
+  })
+
+  it('keeps the visible eye steady when the far eye crosses the horizon', () => {
+    const engine = new BotEngine(100, 'idle', SHAPE_BY_ID.get('droplet')!.radii)
+    function nearEye(yaw: number) {
+      engine.setLook({ yaw: 0, pitch: 0, mix: 0, spin: REST_GAZE.yaw - yaw, wander: 0 }, 0, 0)
+      return engine.sample(0).eyes[0]!.coefficients[4]
+    }
+
+    expect(nearEye(71.03434)).toBeCloseTo(nearEye(71.03437), 2)
+  })
+
+  it('grows and shrinks the badge and cutout together', () => {
+    for (const offset of [0, 1]) {
+      const bot = new BotEngine()
+      bot.setState('notify', 0)
+      if (offset) {
+        bot.setState('idle', offset)
+      }
+
+      let last = bot.sample(offset)
+      for (let i = 1; i <= 500; i++) {
+        const frame = bot.sample(offset + i / 1000)
+        for (const key of ['notif', 'notch'] as const) {
+          expect(Math.abs((frame[key]?.r ?? 0) - (last[key]?.r ?? 0))).toBeLessThan(0.4)
+        }
+
+        last = frame
+      }
+    }
+  })
+
   it('retargets the visible outline and eye positions even during simultaneous face changes', () => {
     const engine = new BotEngine(
       100,

@@ -48,7 +48,7 @@ interface Pose {
   /** Angular distance in degrees from the face center to each eye. */
   split: number
   /** Left and right eye settings before projection. */
-  eyes: [EyeCfg, EyeCfg]
+  eyes: readonly [EyeCfg, EyeCfg]
   /** Opacity shared by both eyes from 0 to 1. */
   eyeAlpha: number
   /** Body opacity from 0 to 1. */
@@ -92,7 +92,7 @@ interface StateDef {
   id: StateId
   /** Default cycle block duration in seconds. */
   duration: number
-  /** Optional lower bound in seconds for a block using this state. */
+  /** Suggested minimum block length in seconds to show the full animation. */
   minDuration?: number
   /** Time in seconds to blend into this state. */
   morph: number
@@ -198,7 +198,7 @@ function dotPulse(t: number, index: number): number {
 }
 
 /** All built-in states, including those outside the default playback sequence. */
-const STATES: StateDef[] = [
+const STATES: readonly StateDef[] = [
   {
     id: 'idle',
     duration: 2.4,
@@ -591,7 +591,7 @@ const POSES: Record<StateId, number> = {
 }
 
 /** Playback order used by `defaultCycle()`. The `swirl` state is available separately. */
-const SEQUENCE: StateId[] = [
+const SEQUENCE: readonly StateId[] = [
   'idle',
   'thinking',
   'wink',

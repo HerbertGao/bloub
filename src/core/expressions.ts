@@ -24,16 +24,17 @@ type ExpressionId =
 
 /** Head orientation, eye spacing and eye shapes for a resting face. */
 interface BotExpression {
-  /** Preset identifier. Eye placement follows the face geometry. */
-  id: ExpressionId
+  /** A name for this face. Custom expressions may use any string. */
+  id: string
   /** Resting head orientation in degrees. */
   gaze: HeadGaze
   /** Half the angular separation between the eyes, in degrees. */
   split: number
   /** Left and right eye settings before projection. */
-  eyes: [EyeCfg, EyeCfg]
+  eyes: readonly [EyeCfg, EyeCfg]
 }
 
+type PresetExpression = BotExpression & { id: ExpressionId }
 type Face = Omit<BotExpression, 'id'>
 
 function eye(w: number, h: number, tilt = 0, open = 1): EyeCfg {
@@ -50,7 +51,7 @@ function pair(w: number, h: number, tilt = 0, open = 1): [EyeCfg, EyeCfg] {
 }
 
 /** Built-in faces available to both avatar components. */
-const EXPRESSIONS: BotExpression[] = [
+const EXPRESSIONS: readonly PresetExpression[] = [
   {
     id: 'neutral',
     gaze: { ...REST_GAZE },
@@ -210,7 +211,7 @@ const EXPRESSIONS: BotExpression[] = [
 ]
 
 /** Look up a face by its expression ID. */
-const EXPRESSION_BY_ID = new Map<string, BotExpression>(EXPRESSIONS.map((e) => [e.id, e]))
+const EXPRESSION_BY_ID = new Map<string, PresetExpression>(EXPRESSIONS.map((e) => [e.id, e]))
 
 /** Default expression when no other face is supplied. */
 const DEFAULT_EXPRESSION = 'neutral'

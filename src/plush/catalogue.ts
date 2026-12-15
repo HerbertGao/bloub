@@ -1,4 +1,4 @@
-import type { BotExpression, ExpressionId } from '../core/expressions.js'
+import type { BotExpression } from '../core/expressions.js'
 import { SHAPES } from '../core/shapes.js'
 import type { ShapeId } from '../core/shapes.js'
 import type { EyeCfg } from '../core/states.js'
@@ -136,7 +136,7 @@ function createCharacter(
     body: `${id}-body.webp`,
     pads: [pad(id, 0, eyes[0], p0), pad(id, 1, eyes[1], p1)],
     face: {
-      id: `plush-${id}` as ExpressionId,
+      id: `plush-${id}`,
       gaze: {
         yaw,
         pitch,
