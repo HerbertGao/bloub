@@ -11,8 +11,6 @@ body {
     14px/1.5 -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
-    'PingFang SC',
-    'Microsoft YaHei',
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -495,9 +493,6 @@ h2 span,
     top: 14px;
     font-size: 14px;
   }
-  .canvas h2 span {
-    display: none;
-  }
   .caption {
     bottom: 12px;
     font-size: 12px;
@@ -538,5 +533,26 @@ h2 span,
   }
   .states button {
     font-size: 11px;
+  }
+}
+@media (max-width: 359px) {
+  .reset {
+    padding-inline: 8px;
+  }
+  .reset svg {
+    display: none;
+  }
+  .canvas h2 {
+    left: 8px;
+  }
+  .character select {
+    padding-inline: 6px 20px;
+    font-size: 11px;
+  }
+  .character svg {
+    right: 5px;
+  }
+  .options {
+    grid-template-columns: 1fr;
   }
 }

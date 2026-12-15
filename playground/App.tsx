@@ -1,29 +1,17 @@
 import { useState } from 'react'
-import {
-  BloubBot,
-  COLORS,
-  EXPRESSIONS,
-  POSES,
-  SEQUENCE,
-  SHAPES,
-  STATE_BY_ID,
-  type ExpressionId,
-  type StateId,
-} from '../src'
+import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES, STATE_BY_ID } from '../src'
+import type { ExpressionId, StateId } from '../src'
 import {
   DEFAULT_TRANSITION,
   PLUSH_CHARACTERS,
   PLUSH_STATES,
   PLUSH_TRANSITIONS,
   PlushBot,
-  type PlushCharacterId,
-  type PlushShapeId,
-  type PlushState,
-  type PlushTransition,
 } from '../src/plush'
-import { colors, expressions, shapeLabels, states, transitions } from './labels'
+import type { PlushCharacterId, PlushShapeId, PlushState, PlushTransition } from '../src/plush'
 
 type Motion = StateId | PlushState
+
 const flatStates: StateId[] = [...SEQUENCE, 'swirl']
 const icons = {
   reset: 'M3 4v6h6 M3.8 10A8.5 8.5 0 1 1 5 17',
@@ -34,6 +22,11 @@ const icons = {
   play: 'M6 4v16l13-8Z',
   arrow: 'm6 9 6 6 6-6',
 }
+
+function label(id: string) {
+  return id.charAt(0).toUpperCase() + id.slice(1)
+}
+
 function Icon({ name }: { name: keyof typeof icons }) {
   return (
     <svg
@@ -52,7 +45,7 @@ function Icon({ name }: { name: keyof typeof icons }) {
   )
 }
 
-export default function App() {
+function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const [reset, setReset] = useState(0)
   return (
@@ -71,14 +64,14 @@ export default function App() {
             />
             Bloub
           </div>
-          <h1>头像预览</h1>
+          <h1>Playground</h1>
           <button className="reset" onClick={() => setReset(reset + 1)}>
             <Icon name="reset" />
-            重置
+            Reset
           </button>
           <button
             className="theme"
-            aria-label={dark ? '切换到浅色' : '切换到深色'}
+            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
             onClick={() => setDark(!dark)}
           >
             <Icon name={dark ? 'sun' : 'moon'} />
@@ -104,9 +97,17 @@ function Preview({ dark }: { dark: boolean }) {
   const [replay, setReplay] = useState(0)
   const flat = STATE_BY_ID.get(motion as StateId)?.id ?? 'idle'
   const plush = PLUSH_STATES.find((state) => state === motion) ?? 'idle'
-  const appearance = { shape, color, expression }
+  const appearance = {
+    shape,
+    color,
+    expression,
+  }
   const plushAppearance = character ? { character } : appearance
-  const common = { size, follow: follow && !still, fps: 30 }
+  const common = {
+    size,
+    follow: follow && !still,
+    fps: 30,
+  }
   const paper = dark ? '#222431' : '#f1f3fe'
   const thumbnail = dark ? '#242530' : '#ffffff'
 
@@ -117,12 +118,10 @@ function Preview({ dark }: { dark: boolean }) {
 
   return (
     <main className="wrap">
-      <section className="panel stage" aria-label="头像对比">
+      <section className="panel stage" aria-label="Compare avatars">
         <div className="pair">
           <div className="canvas flat">
-            <h2>
-              扁平 <span>Flat</span>
-            </h2>
+            <h2>Flat</h2>
             <BloubBot
               key={`flat-${replay}-${still}`}
               {...appearance}
@@ -130,24 +129,22 @@ function Preview({ dark }: { dark: boolean }) {
               paper={paper}
               state={flat}
               frozenAt={still ? POSES[flat] : undefined}
-              ariaLabel={`扁平头像 · ${states[flat]}`}
+              ariaLabel={`Flat avatar, ${label(flat)}`}
             />
-            <span className="caption">{states[flat]}</span>
+            <span className="caption">{label(flat)}</span>
           </div>
           <div className="canvas plush">
-            <h2>
-              毛绒 <span>Plush</span>
-            </h2>
+            <h2>Plush</h2>
             <label className="character select">
               <select
-                aria-label="毛绒角色"
+                aria-label="Plush character"
                 value={character}
                 onChange={(e) => setCharacter(e.target.value as PlushCharacterId | '')}
               >
-                <option value="">同款外观</option>
+                <option value="">Match flat</option>
                 {PLUSH_CHARACTERS.map(({ id }) => (
                   <option value={id} key={id}>
-                    {id[0]!.toUpperCase() + id.slice(1)}
+                    {label(id)}
                   </option>
                 ))}
               </select>
@@ -160,18 +157,18 @@ function Preview({ dark }: { dark: boolean }) {
               state={plush}
               transition={transition}
               frozenAt={still ? 1 : undefined}
-              ariaLabel={`毛绒头像 · ${states[plush]}`}
+              ariaLabel={`Plush avatar, ${label(plush)}`}
             />
-            <span className="caption">{states[plush]}</span>
+            <span className="caption">{label(plush)}</span>
           </div>
         </div>
         <div className="toolbar">
           <button className="playback" onClick={() => setStill(!still)}>
             <Icon name={still ? 'play' : 'pause'} />
-            {still ? '播放' : '定格'}
+            {still ? 'Play' : 'Freeze'}
           </button>
           <label className="size">
-            尺寸
+            Size
             <input
               type="range"
               min="24"
@@ -190,21 +187,21 @@ function Preview({ dark }: { dark: boolean }) {
               disabled={still}
               onChange={(e) => setFollow(e.target.checked)}
             />
-            跟随鼠标
+            Follow cursor
           </label>
         </div>
       </section>
-      <section className="panel controls" aria-label="头像外观">
+      <section className="panel controls" aria-label="Avatar appearance">
         <div>
           <h2>
-            形状 <span>{shapeLabels[shape]}</span>
+            Shape <span>{label(shape)}</span>
           </h2>
           <div className="shapes">
             {SHAPES.map(({ id }) => (
               <button
                 key={id}
-                aria-label={shapeLabels[id]}
-                title={shapeLabels[id]}
+                aria-label={label(id)}
+                title={label(id)}
                 aria-pressed={id === shape}
                 onClick={() => {
                   setShape(id)
@@ -225,11 +222,11 @@ function Preview({ dark }: { dark: boolean }) {
         </div>
         <div>
           <h2>
-            颜色{' '}
+            Color{' '}
             <label className="hex">
               {color.toUpperCase()}
               <input
-                aria-label="自定义颜色"
+                aria-label="Custom color"
                 type="color"
                 value={color}
                 onChange={(e) => {
@@ -243,8 +240,8 @@ function Preview({ dark }: { dark: boolean }) {
             {COLORS.map(({ id, hex }) => (
               <button
                 key={id}
-                aria-label={colors[id]}
-                title={colors[id]}
+                aria-label={label(id)}
+                title={label(id)}
                 aria-pressed={color === hex}
                 style={{ background: hex }}
                 onClick={() => {
@@ -259,7 +256,7 @@ function Preview({ dark }: { dark: boolean }) {
         </div>
         <div className="options">
           <label>
-            表情
+            Expression
             <span className="select">
               <select
                 value={expression}
@@ -271,7 +268,7 @@ function Preview({ dark }: { dark: boolean }) {
               >
                 {EXPRESSIONS.map(({ id }) => (
                   <option key={id} value={id}>
-                    {expressions[id]}
+                    {label(id)}
                   </option>
                 ))}
               </select>
@@ -279,12 +276,12 @@ function Preview({ dark }: { dark: boolean }) {
             </span>
           </label>
           <label>
-            毛绒过渡
+            Plush transition
             <span className="select">
               <select value={transition} onChange={(e) => setTransition(e.target.value as PlushTransition)}>
                 {PLUSH_TRANSITIONS.map((id) => (
                   <option key={id} value={id}>
-                    {transitions[id]}
+                    {label(id)}
                   </option>
                 ))}
               </select>
@@ -293,15 +290,15 @@ function Preview({ dark }: { dark: boolean }) {
           </label>
         </div>
       </section>
-      <section className="panel gallery" aria-label="动画状态">
+      <section className="panel gallery" aria-label="Animation states">
         <div className="section-heading">
-          <h2>动画状态</h2>
+          <h2>States</h2>
           <div className="tabs">
             <button aria-pressed={gallery === 'flat'} onClick={() => setGallery('flat')}>
-              扁平
+              Flat
             </button>
             <button aria-pressed={gallery === 'plush'} onClick={() => setGallery('plush')}>
-              毛绒
+              Plush
             </button>
           </div>
         </div>
@@ -310,23 +307,23 @@ function Preview({ dark }: { dark: boolean }) {
             ? flatStates.map((id) => (
                 <button
                   key={id}
-                  aria-label={states[id]}
+                  aria-label={label(id)}
                   aria-pressed={id === flat}
                   onClick={() => selectMotion(id)}
                 >
                   <BloubBot {...appearance} paper={thumbnail} size={54} state={id} frozenAt={POSES[id]} />
-                  {states[id]}
+                  {label(id)}
                 </button>
               ))
             : PLUSH_STATES.map((id) => (
                 <button
                   key={id}
-                  aria-label={states[id]}
+                  aria-label={label(id)}
                   aria-pressed={id === plush}
                   onClick={() => selectMotion(id)}
                 >
                   <PlushBot {...plushAppearance} size={54} state={id} frozenAt={1} />
-                  {states[id]}
+                  {label(id)}
                 </button>
               ))}
         </div>
@@ -334,3 +331,5 @@ function Preview({ dark }: { dark: boolean }) {
     </main>
   )
 }
+
+export { App }

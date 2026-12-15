@@ -1,13 +1,15 @@
 # Bloub engineering guidelines
 
-Bloub is an independent React 19 library with a local playground. Keep changes focused, readable and easy to verify.
+Bloub is an independent React library with a local playground. Keep changes focused, readable and easy to verify.
+
+Use English throughout the repository, including documentation, comments, identifiers, filenames, tests, UI text and accessible labels.
 
 ## Package boundaries
 
 - Keep `@meowsora/bloub` and `@meowsora/bloub/plush` usable in browsers and on the server. A flat-only build must exclude plush code and images.
-- Keep React external. Keep the public exports, TypeScript declarations and README examples in sync.
+- Keep React external and use the same React version range in `devDependencies` and `peerDependencies`. Keep the public exports, TypeScript declarations and README examples in sync.
 - Keep engine calculations independent of React, the DOM and wall-clock time. Preserve measured constants when refactoring.
-- Keep preview code in `playground/` and its labels in `playground/labels.ts`. Use English identifiers and asset filenames.
+- Keep preview code and labels in `playground/`. Reuse the public identifiers for display labels.
 - Regenerate `src/plush/assets.ts` with `pnpm assets` after changing WebP files or the generator in `tools/assets.mjs`.
 - Preserve the original MIT license and upstream attribution.
 
