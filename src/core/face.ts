@@ -112,23 +112,33 @@ const BLINKS: number[] = (() => {
 })()
 
 const BLINK_DUR = 0.18
+// Leave a full resting interval between the last blink and the first one on the next pass.
+const BLINK_PERIOD = BLINKS.at(-1)! + 1.9 - BLINKS[0]!
 
 function blinkLid(t: number): number {
-  for (let i = 0; i < BLINKS.length; i++) {
-    const start = BLINKS[i]!
+  const phase = t % BLINK_PERIOD
+  let low = 0
+  let high = BLINKS.length
 
-    if (t < start) {
-      break
-    }
+  while (low < high) {
+    const mid = (low + high) >>> 1
 
-    const k = (t - start) / BLINK_DUR
-
-    if (k >= 0 && k <= 1) {
-      return k < 0.45 ? 1 - k / 0.45 : (k - 0.45) / 0.55
+    if (BLINKS[mid]! <= phase) {
+      low = mid + 1
+    } else {
+      high = mid
     }
   }
 
-  return 1
+  const start = BLINKS[low - 1]
+
+  if (start === undefined || phase - start >= BLINK_DUR) {
+    return 1
+  }
+
+  const k = (phase - start) / BLINK_DUR
+
+  return k < 0.45 ? 1 - k / 0.45 : (k - 0.45) / 0.55
 }
 
 function liveliness(t: number, opt: LivelinessOptions = {}): Liveliness {

@@ -51,38 +51,15 @@ function circle(radius: number, pose: Partial<Silhouette> = {}): Silhouette {
   }
 }
 
-// Rotate along the shortest arc and reuse the output buffer when provided.
-function blend(a: Silhouette, b: Silhouette, t: number, out?: Silhouette): Silhouette {
-  const dst = out ?? {
-    radii: [] as number[],
-    rot: 0,
-    cx: 0,
-    cy: 0,
-    sx: 1,
-    sy: 1,
+function blend(a: Silhouette, b: Silhouette, t: number, turnOffset: number): Silhouette {
+  return {
+    radii: ANGLES.map((_, i) => lerp(a.radii[i] ?? 1, b.radii[i] ?? 1, t)),
+    rot: lerp(a.rot, b.rot + turnOffset, t),
+    cx: lerp(a.cx, b.cx, t),
+    cy: lerp(a.cy, b.cy, t),
+    sx: lerp(a.sx, b.sx, t),
+    sy: lerp(a.sy, b.sy, t),
   }
-
-  for (let i = 0; i < PROFILE_SAMPLES; i++) {
-    dst.radii[i] = lerp(a.radii[i] ?? 1, b.radii[i] ?? 1, t)
-  }
-
-  let dRot = b.rot - a.rot
-
-  while (dRot > Math.PI) {
-    dRot -= TAU
-  }
-
-  while (dRot < -Math.PI) {
-    dRot += TAU
-  }
-
-  dst.rot = a.rot + dRot * t
-  dst.cx = lerp(a.cx, b.cx, t)
-  dst.cy = lerp(a.cy, b.cy, t)
-  dst.sx = lerp(a.sx, b.sx, t)
-  dst.sy = lerp(a.sy, b.sy, t)
-
-  return dst
 }
 
 function toPoints(s: Silhouette, scale: number, out: Point[] = []): Point[] {

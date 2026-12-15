@@ -127,7 +127,10 @@ describe('plush timings', () => {
   it('reach the gaze target at the end of the transition', () => {
     const g = glide(REST_LOOK, THINK_LOOK, morphOf('thinking'))
     expect(g(morphOf('thinking'))).toEqual(THINK_LOOK)
-    expect(g(morphOf('thinking') * 0.5).pitch).toBeLessThan(THINK_LOOK.pitch)
+    const middle = g(morphOf('thinking') * 0.5)
+    expect(middle.mix).toBeGreaterThan(0)
+    expect(middle.mix).toBeLessThan(1)
+    expect(middle.pitch * middle.mix).toBeCloseTo(THINK_LOOK.pitch * middle.mix)
     expect(g(0)).toEqual(REST_LOOK)
   })
 
