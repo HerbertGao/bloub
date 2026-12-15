@@ -50,3 +50,55 @@ it('reuses the canvas during Strict Mode replay and releases WebGL on unmount', 
   await Promise.resolve()
   expect(dispose).toHaveBeenCalledTimes(1)
 })
+
+it.each(['context', 'compile', 'link'])('uses the destination image when warp fails at %s', (stage) => {
+  const loseContext = vi.fn()
+  const gl = {
+    isContextLost: () => false,
+    getExtension: () => ({ loseContext }),
+    createProgram: vi.fn(),
+    createShader: vi.fn(),
+    shaderSource: vi.fn(),
+    compileShader: vi.fn(),
+    attachShader: vi.fn(),
+    linkProgram: vi.fn(),
+    getShaderParameter: () => stage !== 'compile',
+    getProgramParameter: () => false,
+    getShaderInfoLog: () => 'compile failure',
+    getProgramInfoLog: () => 'link failure',
+  }
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+    if (stage === 'context') {
+      throw new Error('unavailable')
+    }
+
+    return gl as unknown as WebGL2RenderingContext
+  })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const change = {
+    before: { url: 'first.webp', radii: [1] },
+    after: { url: 'next.webp', radii: [1.2] },
+    startTime: 0,
+  }
+
+  try {
+    flushSync(() =>
+      root.render(
+        <svg>
+          <PlushBody
+            change={change}
+            transition="warp"
+            clock={() => 0.1}
+            frame={transitionFrame('warp', 0.1)}
+          />
+        </svg>,
+      ),
+    )
+    expect(host.querySelector('image')?.getAttribute('href')).toBe('next.webp')
+    expect(loseContext).toHaveBeenCalledTimes(stage === 'context' ? 0 : 1)
+  } finally {
+    root.unmount()
+    context.mockRestore()
+  }
+})
