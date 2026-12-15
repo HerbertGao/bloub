@@ -1,106 +1,67 @@
 # @meowsora/bloub
 
-Animated avatars for React. `BloubBot` draws a flat SVG avatar. `PlushBot` adds texture using WebP images. Both entry points support browser and server rendering and include TypeScript declarations.
+Animated avatars for React. `BloubBot` draws a flat SVG. `PlushBot` adds soft textures with bundled WebP images. Import just the flat component to keep those images out of your app bundle.
 
-## Installation
-
-The React peer range is `^19.3.1`. For a web app, use matching versions of React and React DOM.
-
-Once the package is available on npm, install it with npm or pnpm.
+Requires React `^19.3.1`.
 
 ```sh
 npm install @meowsora/bloub
 ```
 
-```sh
-pnpm add @meowsora/bloub
-```
+## Animate a flat avatar
 
-To try a local build, install the development dependencies first. Run `npm pack --pack-destination /path/to/output` from the repository root using an existing directory outside the repository. The `prepack` script rebuilds the library automatically. In the consuming app, run `pnpm add /path/to/output/meowsora-bloub-0.1.0.tgz`.
-
-## Quick start
+Set `state` from your app to show when an assistant is thinking. Both avatars default to `idle` and support `thinking`, `wink`, `wide` and `notify`.
 
 ```tsx
 import { BloubBot } from '@meowsora/bloub'
+
+function AssistantAvatar({ isThinking }: { isThinking: boolean }) {
+  return (
+    <BloubBot
+      size={96}
+      shape="ghost"
+      color="purple"
+      expression="curious"
+      state={isThinking ? 'thinking' : 'idle'}
+    />
+  )
+}
+
+export { AssistantAvatar }
+```
+
+## Choose a plush avatar
+
+Use `character` for a preset, or pair `shape` with a palette name or six-digit hex color. A character overrides `shape` and `color`.
+
+```tsx
 import { PlushBot } from '@meowsora/bloub/plush'
 
-function Avatars() {
+function PlushAvatars() {
   return (
     <>
-      <BloubBot shape="ghost" expression="curious" color="purple" size={96} state="idle" />
-      <PlushBot shape="octopus" expression="happy" color="#3b93f0" size={96} state="thinking" />
+      <PlushBot character="nexo" size={96} follow />
+      <PlushBot shape="octopus" color="#3b93f0" size={96} state="asleep" />
     </>
   )
 }
 
-export { Avatars }
+export { PlushAvatars }
 ```
 
-For a flat avatar, import only from `@meowsora/bloub`. The npm package includes all the images, but Vite leaves them out of flat-only browser builds.
+## Size and motion
 
-## Common props
+- Set `size` in CSS pixels. The default is 320.
+- Add `follow` to track the pointer while idle.
+- Use `paused` to let transitions finish before stopping, or `frozenAt={1}` to show the pose at one second.
+- Pass `playing` to `BloubBot` to loop its built-in sequence. Supply `cycle` to choose your own order.
 
-| Prop                                  | Behavior                                                                          |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| `shape`, `expression`, `color`        | Choose the silhouette, expression and color. Colors also accept `#rrggbb` values. |
-| `size`                                | Set the SVG width and height in pixels.                                           |
-| `state`                               | Choose an animation such as `idle`, `thinking`, `wink`, `wide` or `notify`.       |
-| `fps`, `autoPause`                    | Limit the frame rate. Avatars pause offscreen or in a hidden tab by default.      |
-| `paused`, `frozenAt`                  | Pause after a transition finishes or render a fixed time in seconds.              |
-| `follow`, `initialPhase`              | Follow the pointer or give each avatar a different starting offset.               |
-| `className`, `style`, `ariaLabel`     | Set CSS classes, inline styles and an accessible name.                            |
-| `character`, `eyeScale`, `transition` | Choose a plush preset, adjust its eyes or change the transition between looks.    |
-| `assetBase`                           | Set the public directory for plush images. Include the trailing slash.            |
+## Server rendering
 
-The main entry exports `SHAPES`, `EXPRESSIONS`, `COLORS` and `STATES`. The plush entry exports `PLUSH_SHAPES`, `PLUSH_CHARACTERS`, `PLUSH_STATES` and `PLUSH_TRANSITIONS`. See `docs/avatars.md` in the source repository for the full list of options and rendering details.
+Both components support server rendering. Plush images load in the browser by default. To include a preset in the initial HTML, serve the files from `dist/package/plush/assets/` at `/avatars/` and set `assetBase="/avatars/"`.
 
-### Looping a sequence
+See `docs/avatars.md` in the source repository for all presets, custom cycles and playback controls.
 
-This flat avatar starts idle, thinks, winks and repeats.
+## License
 
-```tsx
-import { BloubBot, makeBlock } from '@meowsora/bloub'
-
-const cycle = [makeBlock('idle'), makeBlock('thinking'), makeBlock('wink')]
-
-function Loop() {
-  return <BloubBot size={96} cycle={cycle} playing />
-}
-
-export { Loop }
-```
-
-### Plush images and server rendering
-
-Vite and other bundlers that support `new URL(..., import.meta.url)` process the plush images during the application build. By default, the server renders an SVG placeholder and the browser loads the images during hydration.
-
-To include a preset character's body image in server-rendered HTML, copy the contents of `dist/package/plush/assets/` from the installed package into a public directory such as `/avatars/`. Pass that URL to `assetBase`.
-
-```tsx
-<PlushBot character="nexo" assetBase="/avatars/" size={96} />
-```
-
-## Local development
-
-Use Node.js 24 or 26 and the pnpm version pinned in `package.json`.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Open the local URL printed by Vite in your terminal.
-
-| Command                 | Purpose                                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm check`            | Type-check the library, unit tests, playground and development scripts.                                                        |
-| `pnpm test`             | Run the unit tests.                                                                                                            |
-| `pnpm build`            | Build the two ESM entries, declarations and images in `dist/package/`.                                                         |
-| `pnpm build:playground` | Build and check the playground. Run `pnpm preview` to view it.                                                                 |
-| `pnpm test:package`     | Install the tarball in a temporary React app. Check NodeNext and bundler type resolution, server rendering and browser builds. |
-| `pnpm verify`           | Check formatting, lint, types, unit tests, the playground and the installed package.                                           |
-| `pnpm assets`           | Regenerate the asset manifest after changing WebP files.                                                                       |
-
-## Credits and license
-
-`@meowsora/bloub` is an independently maintained React port of [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret. The original project supplied the animation data, implementation and plush images. The package includes the original MIT license and copyright notice in `LICENSE`.
+MIT. Adapted from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret, including its animation data, implementation and plush artwork.
