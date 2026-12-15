@@ -1,19 +1,11 @@
 {
-  "name": "@norbert_bodziony/bloub",
-  "private": false,
+  "name": "@meowsora/bloub",
+  "private": true,
   "version": "0.7.0",
   "type": "module",
-  "description": "SVG recreation of the x.ai bot avatar. One shape morphing through 14 states, measured off the reference video frame by frame.",
+  "description": "Animated flat and plush avatars for React.",
   "license": "MIT",
   "author": "Jérémy Perret",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/NorbertBodziony/bloub.git"
-  },
-  "homepage": "https://bloub-app.pages.dev",
-  "publishConfig": {
-    "access": "public"
-  },
   "keywords": [
     "svg",
     "animation",
@@ -22,7 +14,7 @@
     "morphing",
     "plush"
   ],
-  "packageManager": "bun@1.4.0",
+  "packageManager": "pnpm@12.29.0",
   "files": [
     "dist/package/index.js",
     "dist/package/server.js",
@@ -51,16 +43,15 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "bun run typecheck && bun run build:app && bun run build:package",
+    "build": "pnpm run typecheck && pnpm run build:app && pnpm run build:package",
     "build:app": "vite build",
     "build:package": "vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:package": "bun run build:package && tsc -p tsconfig.package-test.json && bun tests/package-runtime.ts",
-    "test:tarball": "bun tools/test-package-tarball.mjs",
-    "pack:check": "bun run test:package && bun run test:tarball",
-    "prepublishOnly": "bun run test && bun run typecheck && bun run pack:check"
+    "test:package": "pnpm run build:package && tsc -p tsconfig.package-test.json && node tests/package-runtime.ts",
+    "test:tarball": "node tools/test-package-tarball.mjs",
+    "pack:check": "pnpm run test:package && pnpm run test:tarball"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -80,5 +71,8 @@
     "typescript": "^5.9.3",
     "vite": "^8.2.1",
     "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=24.23.0"
   }
 }

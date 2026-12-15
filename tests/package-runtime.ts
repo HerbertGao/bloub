@@ -6,7 +6,7 @@ import {
   STATE_BY_ID,
   defaultCycle,
   totalDuration
-} from '@norbert_bodziony/bloub'
+} from '@meowsora/bloub'
 import {
   DEFAULT_TRANSITION,
   PLUSH_CHARACTERS,
@@ -15,7 +15,7 @@ import {
   PLUSH_TRANSITIONS,
   PlushBot,
   tintRamp
-} from '@norbert_bodziony/bloub/plush'
+} from '@meowsora/bloub/plush'
 
 function invariant(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)

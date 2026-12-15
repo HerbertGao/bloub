@@ -91,7 +91,7 @@ export interface BloubBotProps {
   initialPhase?: number
   /**
    * Rendu de remplacement du corps, des points et de la pastille : le moteur tourne
-   * pareil, seul le dessin change. C'est ce que `@norbert_bodziony/bloub/plush` branche
+   * pareil, seul le dessin change. C'est ce que `@meowsora/bloub/plush` branche
    * ici ; le code du rendu reste dans son entree, hors du bundle principal.
    */
   layer?: (context: BotLayerContext) => ReactNode
