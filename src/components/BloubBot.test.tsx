@@ -4,35 +4,29 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import BloubBot, { type BloubBotRef } from './BloubBot'
-import { blockAt, defaultCycle } from '@/bot/cycles'
-import { BotEngine } from '@/bot/engine'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '@/bot/expressions'
-import { RAYON } from '@/bot/repere'
-import { DEFAULT_SHAPE, SHAPE_BY_ID } from '@/bot/skins'
+import { blockAt, defaultCycle } from '../core/cycles'
+import { BotEngine } from '../core/engine'
+import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, type ExpressionId } from '../core/expressions'
+import { BODY_RADIUS } from '../core/geometry'
+import { DEFAULT_SHAPE, SHAPE_BY_ID } from '../core/shapes'
 
-/**
- * Le composant ne connait du temps que `requestAnimationFrame` : la remplacer
- * donne une horloge qu'on avance a la main, seule facon de mesurer une cadence
- * sans attendre une duree reelle. Rend aussi la boucle observable — savoir si
- * une image est en attente, c'est savoir si le bot dessine encore.
- */
-function horlogeManuelle() {
-  let attendue: FrameRequestCallback | null = null
-  vi.stubGlobal('requestAnimationFrame', (rappel: FrameRequestCallback) => {
-    attendue = rappel
+function manualClock() {
+  let pending: FrameRequestCallback | null = null
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    pending = callback
     return 1
   })
   vi.stubGlobal('cancelAnimationFrame', () => {
-    attendue = null
+    pending = null
   })
   return {
-    get tourne() {
-      return attendue !== null
+    get running() {
+      return pending !== null
     },
-    avance(ms: number) {
-      const rappel = attendue
-      attendue = null
-      flushSync(() => rappel?.(ms))
+    advance(ms: number) {
+      const callback = pending
+      pending = null
+      flushSync(() => callback?.(ms))
     },
   }
 }
@@ -44,7 +38,7 @@ function render(node: ReactNode, host: HTMLElement) {
 }
 
 describe('BloubBot React', () => {
-  it('rend une image figee et expose son controleur', async () => {
+  it('exposes a controller for a frozen frame', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     let bot: BloubBotRef | null | undefined
@@ -55,7 +49,7 @@ describe('BloubBot React', () => {
           bot = value
         }}
       />,
-      host
+      host,
     )
 
     await Promise.resolve()
@@ -66,7 +60,7 @@ describe('BloubBot React', () => {
     host.remove()
   })
 
-  it('notifie les changements controles et rend une date exacte', async () => {
+  it('reports controlled changes and renders an exact time', async () => {
     const host = document.createElement('div')
     const onBlockChange = vi.fn()
     const onStateChange = vi.fn()
@@ -81,7 +75,7 @@ describe('BloubBot React', () => {
           bot = value
         }}
       />,
-      host
+      host,
     )
 
     await Promise.resolve()
@@ -93,22 +87,20 @@ describe('BloubBot React', () => {
     dispose()
   })
 
-  it("la bride fps dessine moins souvent que la cadence de l'ecran", async () => {
+  it('limits drawing to the requested frame rate', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const horloge = horlogeManuelle()
+    const timer = manualClock()
     const host = document.createElement('div')
     const onElapsedChange = vi.fn()
     const dispose = render(
       <BloubBot cycle={defaultCycle().blocks} playing fps={30} onElapsedChange={onElapsedChange} />,
-      host
+      host,
     )
     await Promise.resolve()
 
-    // Neuf images d'un ecran a 60 Hz : a 30 par seconde, une sur deux suffit.
-    // Entre deux images dessinees la boucle dort : le minuteur la rend a l'ecran.
     for (let image = 1; image <= 9; image += 1) {
       vi.advanceTimersByTime(16)
-      horloge.avance(image * 16)
+      timer.advance(image * 16)
     }
 
     expect(onElapsedChange.mock.calls.length).toBeGreaterThan(2)
@@ -119,65 +111,64 @@ describe('BloubBot React', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sous la bride fps, la boucle dort au lieu de demander chaque image', async () => {
+  it('sleeps between low-rate frames', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const horloge = horlogeManuelle()
+    const timer = manualClock()
     const host = document.createElement('div')
     const dispose = render(<BloubBot cycle={defaultCycle().blocks} playing fps={30} />, host)
     await Promise.resolve()
 
-    horloge.avance(16)
-    horloge.avance(32)
-    // une image vient d'etre dessinee : rien n'est demande a l'ecran avant le reveil
-    expect(horloge.tourne).toBe(false)
+    timer.advance(16)
+    timer.advance(32)
+
+    expect(timer.running).toBe(false)
     vi.advanceTimersByTime(30)
-    expect(horloge.tourne).toBe(true)
+    expect(timer.running).toBe(true)
 
-    // sans bride, chaque image de l'ecran est demandee
     dispose()
-    const libre = render(<BloubBot cycle={defaultCycle().blocks} playing />, host)
+    const uncapped = render(<BloubBot cycle={defaultCycle().blocks} playing />, host)
     await Promise.resolve()
-    horloge.avance(16)
-    horloge.avance(32)
-    expect(horloge.tourne).toBe(true)
+    timer.advance(16)
+    timer.advance(32)
+    expect(timer.running).toBe(true)
 
-    libre()
+    uncapped()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  it("des bots de la meme bride dessinent sur les memes images, avec une seule demande a l'ecran", async () => {
+  it('shares a single frame request between bots with the same rate', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    let demandes = 0
-    let attendue: FrameRequestCallback | null = null
-    vi.stubGlobal('requestAnimationFrame', (rappel: FrameRequestCallback) => {
-      demandes += 1
-      attendue = rappel
-      return demandes
+    let requests = 0
+    let pending: FrameRequestCallback | null = null
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      requests += 1
+      pending = callback
+      return requests
     })
     vi.stubGlobal('cancelAnimationFrame', () => {
-      attendue = null
+      pending = null
     })
-    const avance = (ms: number) => {
-      const rappel = attendue
-      attendue = null
-      flushSync(() => rappel?.(ms))
+    const advance = (ms: number) => {
+      const callback = pending
+      pending = null
+      flushSync(() => callback?.(ms))
     }
     const host = document.createElement('div')
     const images: Array<[string, number]> = []
-    let instant = 0
-    const premier = render(
+    let time = 0
+    const first = render(
       <BloubBot
         cycle={defaultCycle().blocks}
         playing
         fps={30}
-        onElapsedChange={() => images.push(['a', instant])}
+        onElapsedChange={() => images.push(['a', time])}
       />,
-      host
+      host,
     )
     await Promise.resolve()
-    instant = 16
-    avance(16)
+    time = 16
+    advance(16)
     await Promise.resolve()
     const secondHost = document.createElement('div')
     const second = render(
@@ -185,36 +176,37 @@ describe('BloubBot React', () => {
         cycle={defaultCycle().blocks}
         playing
         fps={30}
-        onElapsedChange={() => images.push(['b', instant])}
+        onElapsedChange={() => images.push(['b', time])}
       />,
-      secondHost
+      secondHost,
     )
     await Promise.resolve()
     images.length = 0
-    const avant = demandes
+    const before = requests
 
     for (let image = 2; image <= 12; image += 1) {
       vi.advanceTimersByTime(16)
-      instant = image * 16
-      avance(instant)
+      time = image * 16
+      advance(time)
       await Promise.resolve()
     }
 
-    const instantsDe = (bot: string) => images.filter(([qui]) => qui === bot).map(([, quand]) => quand)
-    expect(instantsDe('a').length).toBeGreaterThanOrEqual(3)
-    expect(instantsDe('b')).toEqual(instantsDe('a'))
-    expect(demandes - avant).toBeLessThanOrEqual(11)
+    const sampleTimes = (bot: string) =>
+      images.filter(([avatar]) => avatar === bot).map(([, quand]) => quand)
+    expect(sampleTimes('a').length).toBeGreaterThanOrEqual(3)
+    expect(sampleTimes('b')).toEqual(sampleTimes('a'))
+    expect(requests - before).toBeLessThanOrEqual(11)
 
-    premier()
+    first()
     second()
-    expect(attendue).toBe(null)
+    expect(pending).toBe(null)
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  it("sous une bride lente, le sommeil entre deux images ne ralentit pas l'animation", async () => {
+  it('keeps animation time accurate across slow frames', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const horloge = horlogeManuelle()
+    const timer = manualClock()
     const host = document.createElement('div')
     const onElapsedChange = vi.fn()
     const dispose = render(
@@ -224,77 +216,74 @@ describe('BloubBot React', () => {
         fps={5}
         onElapsedChange={onElapsedChange}
       />,
-      host
+      host,
     )
     await Promise.resolve()
 
-    // a 5 images par seconde, la boucle dort 200 ms entre deux images
     for (let image = 0; image <= 10; image += 1) {
       vi.advanceTimersByTime(200)
-      horloge.avance(1000 + image * 200)
+      timer.advance(1000 + image * 200)
     }
 
-    // dix sommeils de 200 ms : pres de 2 s d'animation, a une image pres (l'arrondi peut en reporter une)
-    const ecoule = onElapsedChange.mock.lastCall?.[0] ?? 0
-    expect(ecoule).toBeGreaterThan(1.7)
-    expect(ecoule).toBeLessThan(2.1)
+    const elapsedTime = onElapsedChange.mock.lastCall?.[0] ?? 0
+    expect(elapsedTime).toBeGreaterThan(1.7)
+    expect(elapsedTime).toBeLessThan(2.1)
 
     dispose()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  it("suspend la boucle quand le bot sort de l'ecran, et la reprend", async () => {
-    const horloge = horlogeManuelle()
-    let regarde: ((entrees: { isIntersecting: boolean }[]) => void) | undefined
+  it('suspends offscreen avatars and resumes them on entry', async () => {
+    const timer = manualClock()
+    let observed: ((entries: { isIntersecting: boolean }[]) => void) | undefined
     vi.stubGlobal(
       'IntersectionObserver',
       class {
-        constructor(rappel: (entrees: { isIntersecting: boolean }[]) => void) {
-          regarde = rappel
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          observed = callback
         }
         observe() {}
         disconnect() {}
-      }
+      },
     )
     const host = document.createElement('div')
     const dispose = render(<BloubBot cycle={defaultCycle().blocks} playing />, host)
     await Promise.resolve()
-    expect(horloge.tourne).toBe(true)
+    expect(timer.running).toBe(true)
 
-    regarde?.([{ isIntersecting: false }])
+    observed?.([{ isIntersecting: false }])
     await Promise.resolve()
-    expect(horloge.tourne).toBe(false)
+    expect(timer.running).toBe(false)
 
-    regarde?.([{ isIntersecting: true }])
+    observed?.([{ isIntersecting: true }])
     await Promise.resolve()
-    expect(horloge.tourne).toBe(true)
+    expect(timer.running).toBe(true)
 
     dispose()
     vi.unstubAllGlobals()
   })
 
-  it('initialPhase fait partir le bot de cette date du montage', async () => {
-    horlogeManuelle()
-    const blocs = defaultCycle().blocks
-    const phase = blocs[0]!.duration + 0.4
-    const { index, elapsed } = blockAt(blocs, phase)
+  it('starts at the requested initial phase', async () => {
+    manualClock()
+    const blocks = defaultCycle().blocks
+    const phase = blocks[0]!.duration + 0.4
+    const { index, elapsed } = blockAt(blocks, phase)
     const onBlockChange = vi.fn()
     const host = document.createElement('div')
     const dispose = render(
-      <BloubBot cycle={blocs} playing initialPhase={phase} onBlockChange={onBlockChange} />,
-      host
+      <BloubBot cycle={blocks} playing initialPhase={phase} onBlockChange={onBlockChange} />,
+      host,
     )
     await Promise.resolve()
 
-    // Le moteur de reference : l'etat du bloc, commence `elapsed` secondes avant la date.
     const reference = new BotEngine(
-      RAYON,
-      blocs[index]!.state,
+      BODY_RADIUS,
+      blocks[index]!.state,
       SHAPE_BY_ID.get(DEFAULT_SHAPE)!.radii,
-      EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
+      EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!,
     )
-    reference.reset(blocs[index]!.state, phase - elapsed)
+    reference.reset(blocks[index]!.state, phase - elapsed)
     expect(index).toBeGreaterThan(0)
     expect(host.querySelector('mask path')?.getAttribute('d')).toBe(reference.sample(phase).bodyPath)
     expect(onBlockChange).not.toHaveBeenCalled()
@@ -303,65 +292,62 @@ describe('BloubBot React', () => {
     vi.unstubAllGlobals()
   })
 
-  it("paused arrete le bot au repos, sans saut, et joue jusqu'au bout un changement", async () => {
-    const horloge = horlogeManuelle()
+  it('finishes transitions before pausing at rest', async () => {
+    const timer = manualClock()
     const host = document.createElement('div')
     const root = createRoot(host)
     const cycle = [{ state: 'idle' as const, duration: 100 }]
-    function update(paused: boolean, expression: string = DEFAULT_EXPRESSION) {
+    function update(paused: boolean, expression: ExpressionId = DEFAULT_EXPRESSION) {
       flushSync(() => root.render(<BloubBot cycle={cycle} paused={paused} expression={expression} />))
     }
     update(false)
     let ms = 1000
     const images = async (n: number) => {
-      for (let i = 0; i < n && horloge.tourne; i++) {
-        horloge.avance((ms += 16))
+      for (let i = 0; i < n && timer.running; i++) {
+        timer.advance((ms += 16))
         await Promise.resolve()
       }
     }
     await images(30)
-    expect(horloge.tourne).toBe(true)
+    expect(timer.running).toBe(true)
 
-    // la pause attend le repos, puis la boucle s'eteint : l'image reste celle de l'arret
     update(true)
     await Promise.resolve()
-    const debut = ms
-    while (horloge.tourne && ms - debut < 5000) {
-      horloge.avance((ms += 16))
+    const startTime = ms
+    while (timer.running && ms - startTime < 5000) {
+      timer.advance((ms += 16))
       await Promise.resolve()
     }
-    expect(horloge.tourne).toBe(false)
-    const arret = host.innerHTML
+    expect(timer.running).toBe(false)
+    const stopTime = host.innerHTML
 
-    // la reprise repart de la meme pose : la premiere image a un `dt` nul
     update(false)
     await Promise.resolve()
-    expect(horloge.tourne).toBe(true)
-    horloge.avance((ms += 5000))
+    expect(timer.running).toBe(true)
+    timer.advance((ms += 5000))
     await Promise.resolve()
-    expect(host.innerHTML).toBe(arret)
+    expect(host.innerHTML).toBe(stopTime)
     await images(10)
-    expect(host.innerHTML).not.toBe(arret)
+    expect(host.innerHTML).not.toBe(stopTime)
 
-    // un changement pendant la pause rallume la boucle le temps du morph, puis l'eteint
     update(true)
     await Promise.resolve()
-    while (horloge.tourne) {
-      horloge.avance((ms += 16))
+    while (timer.running) {
+      timer.advance((ms += 16))
       await Promise.resolve()
     }
-    update(true, 'surpris')
+    update(true, 'surprised')
     await Promise.resolve()
-    expect(horloge.tourne).toBe(true)
-    let dessine = 0
-    while (horloge.tourne && dessine < 400) {
-      horloge.avance((ms += 16))
-      dessine++
+    expect(timer.running).toBe(true)
+    let draw = 0
+    while (timer.running && draw < 400) {
+      timer.advance((ms += 16))
+      draw++
       await Promise.resolve()
     }
-    expect(horloge.tourne).toBe(false)
-    // le morph est fini : au moins sa duree, a 16 ms par image (la premiere a un `dt` nul)
-    expect((dessine - 1) * 0.016).toBeGreaterThanOrEqual(BotEngine.SHAPE_MORPH)
+    expect(timer.running).toBe(false)
+
+    expect((draw - 1) * 0.016).toBeGreaterThanOrEqual(BotEngine.SHAPE_MORPH)
 
     root.unmount()
     vi.unstubAllGlobals()
@@ -397,7 +383,7 @@ describe('BloubBot React', () => {
   })
 
   it('only observes live avatars and cleans up a Strict Mode remount', () => {
-    const clock = horlogeManuelle()
+    const clock = manualClock()
     const watched = new Set<Element>()
     vi.stubGlobal(
       'IntersectionObserver',
@@ -410,7 +396,7 @@ describe('BloubBot React', () => {
         disconnect() {
           if (this.element) watched.delete(this.element)
         }
-      }
+      },
     )
     const bot = createRef<BloubBotRef>()
     const root = createRoot(document.createElement('div'))
@@ -419,29 +405,29 @@ describe('BloubBot React', () => {
         root.render(
           <StrictMode>
             <BloubBot ref={bot} frozenAt={frozenAt} />
-          </StrictMode>
-        )
+          </StrictMode>,
+        ),
       )
     }
     try {
       update(1)
       const svg = bot.current!.svg
       expect(watched.size).toBe(0)
-      expect(clock.tourne).toBe(false)
+      expect(clock.running).toBe(false)
       update()
       expect(watched).toEqual(new Set([svg]))
-      expect(clock.tourne).toBe(true)
+      expect(clock.running).toBe(true)
       update(2)
       expect(bot.current!.svg).toBe(svg)
       expect(watched.size).toBe(0)
-      expect(clock.tourne).toBe(false)
+      expect(clock.running).toBe(false)
       update()
     } finally {
       root.unmount()
       vi.unstubAllGlobals()
     }
     expect(watched.size).toBe(0)
-    expect(clock.tourne).toBe(false)
+    expect(clock.running).toBe(false)
     expect(bot.current).toBeNull()
   })
 })

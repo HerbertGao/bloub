@@ -8,7 +8,6 @@ import { gzipSync } from 'node:zlib'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const rootPackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const temporary = mkdtempSync(join(tmpdir(), 'bloub-package-'))
-const packageSpec = process.argv[2]
 const reactVersion = process.env.BLOUB_REACT_VERSION ?? rootPackage.devDependencies.react
 
 function run(command, args, cwd) {
@@ -17,21 +16,17 @@ function run(command, args, cwd) {
 
 try {
   const output = JSON.parse(
-    execFileSync(
-      'npm',
-      ['pack', ...(packageSpec ? [packageSpec] : []), '--json', '--pack-destination', temporary],
-      {
-        cwd: root,
-        encoding: 'utf8',
-      }
-    )
+    execFileSync('npm', ['pack', '--json', '--pack-destination', temporary], {
+      cwd: root,
+      encoding: 'utf8',
+    }),
   )
-  // npm 11 rend un tableau, npm 12 un objet indexe par nom de paquet.
+  // npm versions differ on whether the result is an array or a keyed object.
   const packed = Array.isArray(output) ? output[0] : Object.values(output)[0]
   if (!packed?.files) throw new Error(`Unexpected npm pack output: ${JSON.stringify(output).slice(0, 200)}`)
   const packedPaths = packed.files.map((file) => file.path)
   const forbidden = packedPaths.filter(
-    (path) => path.endsWith('.map') || path.startsWith('src/') || path.startsWith('playground/')
+    (path) => path.endsWith('.map') || path.startsWith('src/') || path.startsWith('playground/'),
   )
   if (forbidden.length) throw new Error(`Forbidden package files: ${forbidden.join(', ')}`)
 
@@ -45,29 +40,33 @@ try {
     'dist/package/plush.js',
     'dist/package/plush-server.js',
     'dist/package/types/plush/index.d.ts',
-    'dist/package/assets/boule.webp',
+    'dist/package/assets/ball.webp',
   ]) {
     if (!packedPaths.includes(required)) throw new Error(`Missing package file: ${required}`)
   }
 
-  // chaque image que `plush.js` reference est dans l'archive : une URL sans fichier est un 404
+  // Verify that the archive contains every URL emitted by the plush entry.
   const plushCode = readFileSync(join(root, 'dist/package/plush.js'), 'utf8')
   const referenced = [...plushCode.matchAll(/new URL\("\.\/(assets\/[^"]+)"/g)].map(
-    (m) => `dist/package/${m[1]}`
+    (m) => `dist/package/${m[1]}`,
   )
-  if (referenced.length < 12) throw new Error(`plush.js references only ${referenced.length} images`)
+  const expected = readdirSync(join(root, 'src/plush/assets')).filter((name) => name.endsWith('.webp'))
+  if (expected.some((name) => !referenced.includes(`dist/package/assets/${name}`))) {
+    throw new Error('Missing WebP reference in plush.js')
+  }
   const unpacked = referenced.filter((path) => !packedPaths.includes(path))
   if (unpacked.length) throw new Error(`Images referenced but not packed: ${unpacked.join(', ')}`)
   if (/data:image/.test(plushCode)) throw new Error('plush.js inlines an image')
 
-  // l'entree principale n'emmene pas la peluche : ni ses images, ni son code
+  // Importing only BloubBot should never pull in plush code or assets.
   const mainFiles = ['dist/package/index.js', 'dist/package/server.js']
   for (const file of mainFiles) {
     const code = readFileSync(join(root, file), 'utf8')
     const imports = [...code.matchAll(/from ?"(\.\/[^"]+)"/g)].map((m) => join(dirname(file), m[1]))
     for (const path of [file, ...imports]) {
       const text = readFileSync(join(root, path), 'utf8')
-      if (/\.webp|PlushBot|plush/i.test(text)) throw new Error(`${path} pulls plush code into the main entry`)
+      if (/\.webp|PlushBot|plush/i.test(text))
+        throw new Error(`${path} pulls plush code into the main entry`)
     }
   }
 
@@ -97,8 +96,8 @@ try {
         },
       },
       null,
-      2
-    )
+      2,
+    ),
   )
   writeFileSync(
     join(consumer, 'tsconfig.json'),
@@ -117,16 +116,16 @@ try {
         include: ['src', 'vite.config.ts'],
       },
       null,
-      2
-    )
+      2,
+    ),
   )
   writeFileSync(
     join(consumer, 'vite.config.ts'),
-    "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [react()] })\n"
+    "import react from '@vitejs/plugin-react'\nimport { defineConfig } from 'vite'\nexport default defineConfig({ plugins: [react()] })\n",
   )
   writeFileSync(
     join(consumer, 'index.html'),
-    '<!doctype html><html><body><div id="app"></div><script type="module" src="/src/main.tsx"></script></body></html>\n'
+    '<!doctype html><html><body><div id="app"></div><script type="module" src="/src/main.tsx"></script></body></html>\n',
   )
   writeFileSync(
     join(source, 'main.tsx'),
@@ -139,7 +138,7 @@ createRoot(document.getElementById('app')!).render(
   <BloubBot ref={bot} cycle={defaultCycle().blocks} playing />
 )
 export const controller = () => bot.current
-`
+`,
   )
 
   run('pnpm', ['install', '--ignore-scripts'], consumer)
@@ -152,7 +151,7 @@ export const controller = () => bot.current
       '--eval',
       "import { BloubBot, BotEngine, defaultCycle } from '@meowsora/bloub'; if (typeof BloubBot !== 'function' || !new BotEngine().sample(0).bodyPath || defaultCycle().blocks.length !== 14) process.exit(1)",
     ],
-    consumer
+    consumer,
   )
 
   function gzipSize(folder) {
@@ -167,7 +166,7 @@ export const controller = () => bot.current
     join(source, 'main.tsx'),
     `import { createRoot } from 'react-dom/client'
 createRoot(document.getElementById('app')!).render(<div />)
-`
+`,
   )
   run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-react'], consumer)
   const addedBytes = browserBytes - gzipSize('dist-react')
@@ -175,22 +174,19 @@ createRoot(document.getElementById('app')!).render(<div />)
     throw new Error(`Avatar JavaScript is too large: ${addedBytes} gzip bytes`)
   }
 
-  /*
-   * La peluche dans un vrai projet : le bundler du consommateur doit emettre les images
-   * que le bot affiche, puisque le paquet ne les incruste pas.
-   */
+  // Check asset emission in a real Vite consumer.
   writeFileSync(
     join(source, 'main.tsx'),
     `import { createRoot } from 'react-dom/client'
 import { PlushBot } from '@meowsora/bloub/plush'
 
 createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" state="thinking" />)
-`
+`,
   )
   run('pnpm', ['exec', 'tsc', '--noEmit'], consumer)
   run('pnpm', ['exec', 'vite', 'build', '--outDir', 'dist-plush'], consumer)
   const plushAssets = readdirSync(join(consumer, 'dist-plush', 'assets'))
-  for (const image of ['nexo-corps', 'nexo-oeil0', 'boule']) {
+  for (const image of ['nexo-body', 'nexo-eye0', 'ball']) {
     if (!plushAssets.some((name) => name.startsWith(image) && name.endsWith('.webp'))) {
       throw new Error(`The consumer build did not emit ${image}.webp`)
     }
@@ -202,7 +198,7 @@ createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" st
       '--eval',
       "import { PlushBot, PLUSH_CHARACTERS } from '@meowsora/bloub/plush'; if (typeof PlushBot !== 'function' || PLUSH_CHARACTERS.length !== 6) process.exit(1)",
     ],
-    consumer
+    consumer,
   )
 
   run(
@@ -221,14 +217,14 @@ createRoot(document.getElementById('app')!).render(<PlushBot character="nexo" st
       if (!html.includes('<svg') || !html.includes('role="img"')) throw new Error('Missing server avatar')
     }
     const plush = renderToString(createElement(PlushBot, { character: 'nexo', assetBase: '/images/' }))
-    if (!plush.includes('/images/nexo-corps.webp')) throw new Error('Missing public plush URL')
+    if (!plush.includes('/images/nexo-body.webp')) throw new Error('Missing public plush URL')
   `,
     ],
-    consumer
+    consumer,
   )
 
   console.log(
-    `bloub tarball with React@${reactVersion}: ${packed.size} bytes, ${packed.entryCount} files; consumer JS: ${browserBytes} gzip bytes (${addedBytes} for the avatar)`
+    `bloub tarball with React@${reactVersion}: ${packed.size} bytes, ${packed.entryCount} files; consumer JS: ${browserBytes} gzip bytes (${addedBytes} for the avatar)`,
   )
 } finally {
   rmSync(temporary, { recursive: true, force: true })

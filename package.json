@@ -1,20 +1,18 @@
 {
   "name": "@meowsora/bloub",
-  "private": true,
   "version": "0.7.0",
-  "type": "module",
+  "private": true,
   "description": "Animated flat and plush avatars for React.",
-  "license": "MIT",
-  "author": "Jérémy Perret",
   "keywords": [
-    "svg",
     "animation",
     "avatar",
-    "react",
     "morphing",
-    "plush"
+    "plush",
+    "react",
+    "svg"
   ],
-  "packageManager": "pnpm@12.29.0",
+  "license": "MIT",
+  "author": "Jérémy Perret",
   "files": [
     "dist/package/index.js",
     "dist/package/server.js",
@@ -24,6 +22,8 @@
     "dist/package/assets",
     "dist/package/types"
   ],
+  "type": "module",
+  "sideEffects": false,
   "types": "./dist/package/types/index.d.ts",
   "exports": {
     ".": {
@@ -39,24 +39,23 @@
       "default": "./dist/package/plush-server.js"
     }
   },
-  "sideEffects": false,
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "pnpm run typecheck && pnpm run build:playground && pnpm run build:package",
-    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
     "preview": "vite preview",
+    "assets": "node tools/assets.mjs",
+    "build": "pnpm run typecheck && pnpm run build:playground && pnpm run build:package",
+    "build:playground": "vite build && node tools/assets.mjs --check-playground",
+    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:package": "pnpm run build:package && tsc -p tsconfig.package-test.json && node tests/package-runtime.ts",
+    "test:package": "tsc -p tsconfig.package-test.json && node tests/package-runtime.ts",
     "test:tarball": "node tools/test-package-tarball.mjs",
-    "pack:check": "pnpm run test:package && pnpm run test:tarball",
-    "build:playground": "vite build",
-    "assets": "node tools/assets.mjs"
-  },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "pack:check": "pnpm run build:package && pnpm run test:package && pnpm run test:tarball",
+    "lint": "oxlint .",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "verify": "pnpm run fmt:check && pnpm run lint && pnpm test && pnpm run build && pnpm run test:package && pnpm run test:tarball"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
@@ -64,13 +63,20 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "happy-dom": "^20.11.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
     "vite": "^8.2.1",
     "vitest": "^4.1.10"
   },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
   "engines": {
-    "node": ">=24.23.0"
-  }
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.29.0"
 }

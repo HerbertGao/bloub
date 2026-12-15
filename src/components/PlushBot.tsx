@@ -8,18 +8,18 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react'
-import BloubBot, { type BotLayerContext } from '../components/BloubBot.js'
-import { BotEngine, type Look } from '../bot/engine.js'
+import BloubBot, { type BotLayerContext } from './BloubBot.js'
+import { BotEngine, type Look } from '../core/engine.js'
 import {
   DEFAULT_EXPRESSION,
   EXPRESSION_BY_ID,
   type BotExpression,
   type ExpressionId,
-} from '../bot/expressions.js'
-import { NOTIF_BLUE } from '../bot/decor.js'
-import { COLOR_BY_ID, SHAPE_BY_ID } from '../bot/skins.js'
-import type { GazeScript } from '../ui/gaze.js'
-import { ASSET_URLS } from './assets.js'
+} from '../core/expressions.js'
+import { NOTIF_BLUE } from '../core/decor.js'
+import { inkColor, SHAPE_BY_ID } from '../core/shapes.js'
+import type { GazeScript } from '../core/gaze.js'
+import { ASSET_URLS } from '../plush/assets.js'
 import {
   BALL,
   GENERIC_PAD,
@@ -29,8 +29,8 @@ import {
   type PlushPad,
   type PlushShapeId,
   type PlushState,
-} from './catalogue.js'
-import PlushLayer from './layer.js'
+} from '../plush/catalogue.js'
+import PlushLayer from '../plush/layer.js'
 import {
   EMERGE,
   NO_DOTS,
@@ -46,70 +46,45 @@ import {
   padFadeToggle,
   type DotsTrack,
   type PadFade,
-} from './motion.js'
-import { tinted } from './tint.js'
-import { DEFAULT_TRANSITION, DUREE, rendu, type PlushTransition } from './transition.js'
+} from '../plush/motion.js'
+import { tinted } from '../plush/tint.js'
+import { DEFAULT_TRANSITION, DURATION, transitionFrame, type PlushTransition } from '../plush/transition.js'
 
 export interface PlushBotProps {
-  /** un des six personnages : corps, couleur, yeux et visage cuits. Prioritaire sur `shape`. */
+  /** Choose a preset with its own body, color and default expression. */
   character?: PlushCharacterId
-  /** une forme grise, teinte en `color` */
   shape?: PlushShapeId
-  /** un id du personnaliseur ou `#rrggbb` ; ignore pour un personnage */
+  /** Palette name or a six-digit hex value including #. */
   color?: string
-  /**
-   * `asleep` et `failed` imposent leur visage (yeux fermes ; la pose et l'inclinaison de
-   * `triste` sur l'oeil le plus ouvert de la peluche, cf. `failedFace`), comme `wink` et
-   * `wide` le leur : `expression` n'y compte pas.
-   */
   state?: PlushState
-  /**
-   * Le visage au repos : un id du catalogue ou une expression complete. Sans lui, un
-   * personnage garde le sien et une forme prend `neutre`. Il glisse vers le nouveau
-   * visage avec la duree des morphs du moteur.
-   */
   expression?: ExpressionId | BotExpression
-  /**
-   * Comment le corps change (forme, personnage ou couleur) : `flip` par defaut, `pop`,
-   * `warp`, `dissolve` ou `cut`. Les yeux suivent le corps. Cf. `transition.ts`.
-   */
+  /** Animate changes of shape, color or character. Defaults to flip. */
   transition?: PlushTransition
-  /**
-   * Agrandit le visage : un avatar de 24 a 40 px lit mieux son regard avec des yeux plus
-   * grands que ceux de la capture, comme un caractere en petit corps a une graisse a lui.
-   * Les yeux ET leur ecart grandissent, depuis le bord exterieur du visage (`faceGrowth`) :
-   * agrandis sur place, ils passaient a travers le bord des formes etroites. CHOISI, 1 par
-   * defaut (le visage ajuste, rendu identique) ; le moteur ne change pas. `wide` deborde deja
-   * des corps courts a 1, et davantage au-dela.
-   */
+  /** Scale eye size and spacing together for small icons. */
   eyeScale?: number
   size?: number
+  /** Maximum frame rate. Avatars with the same rate share a scheduler. */
   fps?: number
+  /** Suspend the clock offscreen or in a hidden tab. Defaults to true. */
   autoPause?: boolean
-  /**
-   * Arrete la peluche sur la pose a l'ecran, apres la transition en cours, et la reprend de
-   * la meme pose : rien ne saute. Pour un avatar qui ne bouge qu'au survol, c'est elle, pas
-   * `frozenAt` (cf. `paused` de `BloubBot`).
-   */
+  /** Pause at rest after transitions finish. Pointer tracking keeps the clock active. */
   paused?: boolean
+  /** Sample a fixed time in seconds without starting a frame loop. */
   frozenAt?: number
   follow?: boolean
+  /** Starting offset in seconds. Read only on mount. */
   initialPhase?: number
-  /**
-   * Ou trouver les images si le bundler ne les a pas emises avec le paquet (un CDN, un
-   * dossier `public/`). Un prefixe d'URL : `${assetBase}${fichier}`.
-   */
+  /** Public URL prefix for WebP files, including the trailing slash. */
   assetBase?: string
   ariaLabel?: string
   className?: string
-  class?: string
-  style?: CSSProperties | string
+  style?: CSSProperties
 }
 
-interface Corps {
+interface BodySpec {
   key: string
   url: string | null
-  shape: string
+  shape: PlushShapeId
   pads: readonly [PlushPad, PlushPad]
   face: BotExpression | null
 }
@@ -117,7 +92,7 @@ interface Corps {
 const genericPads = [GENERIC_PAD, GENERIC_PAD] as const
 const neutral = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
 
-function view(body: Corps) {
+function view(body: BodySpec) {
   return { url: body.url, radii: SHAPE_BY_ID.get(body.shape)?.radii ?? [] }
 }
 
@@ -154,19 +129,17 @@ export default function PlushBot(props: PlushBotProps) {
   const assetsReady = client || Boolean(assetBase)
   const frozen = props.frozenAt !== undefined
   const character = props.character ? PLUSH_CHARACTER_BY_ID.get(props.character) : undefined
-  const shape = character?.shape ?? props.shape ?? 'cercle'
-  const color = props.color ?? 'encre'
-  const ink =
-    character?.ink ?? COLOR_BY_ID.get(color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(color) ? color : '#0a0a0c')
+  const shape = character?.shape ?? props.shape ?? 'circle'
+  const ink = character?.ink ?? inkColor(props.color)
   const href = useCallback(
     (file: string) => (assetBase ? `${assetBase}${file}` : (ASSET_URLS[file] ?? '')),
-    [assetBase]
+    [assetBase],
   )
-  const source = href(character?.body ?? shapeBody(props.shape ?? 'cercle'))
+  const source = href(character?.body ?? shapeBody(shape))
   const url = useTint(source, character ? null : ink)
   const dot = useTint(href(BALL), ink)
   const notif = useTint(href(BALL), NOTIF_BLUE)
-  const requested = useMemo<Corps>(
+  const requested = useMemo<BodySpec>(
     () => ({
       key: `${character ? '' : ink}|${source}`,
       url: url ?? null,
@@ -174,47 +147,55 @@ export default function PlushBot(props: PlushBotProps) {
       pads: character?.pads ?? genericPads,
       face: character?.face ?? null,
     }),
-    [character, ink, shape, source, url]
+    [character, ink, shape, source, url],
   )
 
   const context = useRef<BotLayerContext | null>(null)
   const ready = useCallback((ctx: BotLayerContext) => {
     context.current = ctx
   }, [])
-  const [passage, setPassage] = useState(() => ({ avant: requested, apres: requested, debut: -Infinity }))
+  const [change, setChange] = useState(() => ({
+    before: requested,
+    after: requested,
+    startTime: -Infinity,
+  }))
   const [switched, setSwitched] = useState(true)
-  const body = switched ? passage.apres : passage.avant
+  const body = switched ? change.after : change.before
 
   // Keep the old face until the visible side changes. While a transition is running
   // the latest request waits, superseding any intermediate colours or characters.
   useLayoutEffect(() => {
-    if (url === undefined || (passage.apres.key === requested.key && passage.apres.url === url)) return
+    if (url === undefined || (change.after.key === requested.key && change.after.url === url)) return
     const ctx = context.current
-    if (!ctx || frozen || !passage.apres.url || transition === 'cut') {
-      setPassage({ avant: requested, apres: requested, debut: -Infinity })
+    if (!ctx || frozen || !change.after.url || transition === 'cut') {
+      setChange({ before: requested, after: requested, startTime: -Infinity })
       setSwitched(true)
-    } else if (passage.debut === -Infinity) {
-      ctx.hold(DUREE[transition])
-      setPassage({ avant: passage.apres, apres: requested, debut: ctx.clock() })
-      setSwitched(rendu(transition, 0).bascule)
+    } else if (change.startTime === -Infinity) {
+      ctx.hold(DURATION[transition])
+      setChange({ before: change.after, after: requested, startTime: ctx.clock() })
+      setSwitched(transitionFrame(transition, 0).switched)
     }
-  }, [url, requested, passage, frozen, transition])
-  const step = useCallback(({ bascule, fini }: { bascule: boolean; fini: boolean }) => {
-    setSwitched(bascule)
-    if (fini)
-      setPassage((p) => (p.debut === -Infinity ? p : { avant: p.apres, apres: p.apres, debut: -Infinity }))
+  }, [url, requested, change, frozen, transition])
+  const step = useCallback(({ switched, finished }: { switched: boolean; finished: boolean }) => {
+    setSwitched(switched)
+    if (finished)
+      setChange((p) =>
+        p.startTime === -Infinity ? p : { before: p.after, after: p.after, startTime: -Infinity },
+      )
   }, [])
 
   const base = body.face ?? neutral
   const face = useMemo(
     () =>
       faceOf(state, base) ??
-      (typeof expression === 'string' ? (EXPRESSION_BY_ID.get(expression) ?? neutral) : (expression ?? base)),
-    [state, base, expression]
+      (typeof expression === 'string'
+        ? (EXPRESSION_BY_ID.get(expression) ?? neutral)
+        : (expression ?? base)),
+    [state, base, expression],
   )
   const pads = useMemo(
     () => (state === 'failed' ? failedPads(body.pads, base) : body.pads),
-    [state, body.pads, base]
+    [state, body.pads, base],
   )
 
   useEffect(() => {
@@ -257,11 +238,11 @@ export default function PlushBot(props: PlushBotProps) {
 
   const visible = useMemo(
     () => ({
-      avant: view(passage.avant),
-      apres: view(passage.apres),
-      debut: passage.debut,
+      before: view(change.before),
+      after: view(change.after),
+      startTime: change.startTime,
     }),
-    [passage]
+    [change],
   )
 
   return (
@@ -281,14 +262,14 @@ export default function PlushBot(props: PlushBotProps) {
       gaze={gaze}
       initialPhase={props.initialPhase}
       ariaLabel={props.ariaLabel ?? 'Animated plush Bloub avatar'}
-      className={props.className ?? props.class}
+      className={props.className}
       style={props.style}
       layer={(ctx) =>
         assetsReady ? (
           <PlushLayer
             context={ctx}
             onReady={ready}
-            passage={visible}
+            change={visible}
             transition={transition}
             frozen={frozen}
             onStep={step}

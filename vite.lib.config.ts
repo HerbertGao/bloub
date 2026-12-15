@@ -3,52 +3,45 @@ import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-/*
- * Les images de la peluche, copiees telles quelles a cote de `plush.js`. Leurs URL sont
- * `@vite-ignore` (sinon le mode bibliotheque les incruste en base64) et relatives :
- * `./assets/x.webp` depuis `src/plush/assets.ts` comme depuis `dist/package/plush.js`.
- *
- * Le commentaire est retire de la sortie : laisse, il ferait ignorer ces URL au bundler
- * du CONSOMMATEUR aussi, qui n'emettrait alors aucune image.
- */
-export const imagesPeluche = (copie: boolean): Plugin => ({
+// Keep WebP files external during this build. Remove the ignore marker so consumers can bundle them.
+export const plushAssets = (copyAssets: boolean): Plugin => ({
   name: 'bloub:plush-assets',
   apply: 'build',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.endsWith('/src/plush/assets.ts')) return null
+    return { code: code.replaceAll('new URL(', 'new URL(/* @vite-ignore */ '), map: null }
+  },
   renderChunk(code) {
     if (!code.includes('@vite-ignore')) return null
-    return { code: code.replace(/\/\*\s*@vite-ignore\s*\*\/\s*/g, '').replace(/^\/\/ @vite-ignore.*\n/m, ''), map: null }
+    return {
+      code: code.replace(/\/\*\s*@vite-ignore\s*\*\/\s*/g, '').replace(/^\/\/ @vite-ignore.*\n/m, ''),
+      map: null,
+    }
   },
   writeBundle({ dir }) {
-    if (!copie) return
+    if (!copyAssets) return
     cpSync(fileURLToPath(new URL('./src/plush/assets', import.meta.url)), `${dir}/assets`, {
       recursive: true,
-      filter: (f) => !/\.(png|json)$/.test(f)
+      filter: (f) => !/\.(png|json)$/.test(f),
     })
-  }
+  },
 })
 
 export default defineConfig({
   publicDir: false,
-  plugins: [react(), imagesPeluche(true)],
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
-  },
+  plugins: [react(), plushAssets(true)],
   build: {
     outDir: 'dist/package',
     minify: 'oxc',
-    /*
-     * Deux entrees : `index` (le bot plat) et `plush` (la peluche). Ce qu'elles partagent,
-     * le composant et le moteur, va dans un morceau commun : `index.js` n'importe jamais
-     * le code de la peluche, et un projet qui utilise les deux n'a qu'un moteur.
-     */
     lib: {
       entry: { index: 'src/index.ts', plush: 'src/plush/index.ts' },
       formats: ['es'],
-      fileName: (_format, name) => `${name}.js`
+      fileName: (_format, name) => `${name}.js`,
     },
     rollupOptions: {
       external: [/^react(?:\/|$)/, /^react-dom(?:\/|$)/],
-      output: { chunkFileNames: 'chunks/[name]-[hash].js' }
-    }
-  }
+      output: { chunkFileNames: 'chunks/[name]-[hash].js' },
+    },
+  },
 })

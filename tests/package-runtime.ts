@@ -5,7 +5,7 @@ import {
   STATES,
   STATE_BY_ID,
   defaultCycle,
-  totalDuration
+  totalDuration,
 } from '@meowsora/bloub'
 import {
   DEFAULT_TRANSITION,
@@ -14,7 +14,7 @@ import {
   PLUSH_STATES,
   PLUSH_TRANSITIONS,
   PlushBot,
-  tintRamp
+  tintRamp,
 } from '@meowsora/bloub/plush'
 
 function invariant(value: unknown, message: string): asserts value {
@@ -26,7 +26,10 @@ invariant(typeof BloubBot === 'function', 'BloubBot is not exported')
 invariant(cycle.length === 14, `Expected 14 avatar states, got ${cycle.length}`)
 invariant(cycle.map((block) => block.state).join() === SEQUENCE.join(), 'Default cycle changed')
 invariant(STATES.length >= cycle.length, 'The state catalogue is incomplete')
-invariant(cycle.every((block) => STATE_BY_ID.has(block.state)), 'A transition state is missing')
+invariant(
+  cycle.every((block) => STATE_BY_ID.has(block.state)),
+  'A transition state is missing',
+)
 invariant(totalDuration(cycle) > 0, 'The default cycle has no duration')
 
 const engine = new BotEngine()
