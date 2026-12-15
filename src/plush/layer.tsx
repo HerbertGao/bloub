@@ -113,13 +113,7 @@ function PlushLayer(props: PlushLayerProps) {
   return (
     <g visibility={change.after.url === null ? 'hidden' : undefined}>
       <g opacity={frame.bodyAlpha} transform={sx === 1 && sy === 1 ? undefined : `scale(${sx},${sy})`}>
-        <PlushBody
-          change={change}
-          transition={transition}
-          frame={step}
-          clock={context.clock}
-          size={props.size}
-        />
+        <PlushBody change={change} transition={transition} frame={step} size={props.size} />
         {frame.eyes.map((eye, i) => (
           <Eye
             key={eye.side}

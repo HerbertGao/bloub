@@ -1,6 +1,6 @@
 import { BotEngine } from '../core/engine.js'
-import { clamp, easings, lerp } from '../core/math.js'
-import { STATE_BY_ID } from '../core/states.js'
+import { clamp, easings } from '../core/math.js'
+import { NOTIF_TIME as POP, popCurve } from '../core/decor.js'
 
 /** Transition used when the plush body changes. Choose `cut` to switch immediately. */
 type PlushTransition = (typeof PLUSH_TRANSITIONS)[number]
@@ -21,29 +21,6 @@ const PLUSH_TRANSITIONS = ['flip', 'pop', 'warp', 'dissolve', 'cut'] as const
 const DEFAULT_TRANSITION: PlushTransition = 'flip'
 
 const MORPH = BotEngine.SHAPE_MORPH
-
-// Reuse the measured notification bounce for the pop transition.
-const notify = STATE_BY_ID.get('notify')!
-
-function badgeRadius(t: number) {
-  return notify.pose(t).notif?.r ?? 0
-}
-
-const REST_RADIUS = badgeRadius(10)
-
-function popCurve(t: number) {
-  return badgeRadius(t) / REST_RADIUS
-}
-
-const POP = (() => {
-  for (let ms = 1; ms < 5000; ms++) {
-    if (badgeRadius(ms / 1000) === REST_RADIUS && badgeRadius((ms - 1) / 1000) !== REST_RADIUS) {
-      return ms / 1000
-    }
-  }
-
-  return MORPH
-})()
 
 const SHRINK_TIME = MORPH / 2
 
@@ -143,12 +120,6 @@ function transitionFrame(transition: PlushTransition, s: number): TransitionFram
   }
 }
 
-function warpRadii(before: readonly number[], after: readonly number[], s: number): number[] {
-  const t = easings.easeOutQuint(clamp(s / MORPH))
-
-  return after.map((r, i) => lerp(before[i] ?? r, r, t))
-}
-
 export {
   PLUSH_TRANSITIONS,
   DEFAULT_TRANSITION,
@@ -159,6 +130,5 @@ export {
   INITIAL_FRAME,
   FINAL_FRAME,
   transitionFrame,
-  warpRadii,
 }
 export type { PlushTransition, TransitionFrame }

@@ -110,42 +110,50 @@ function wheel(hue: number, s = 0.55, l = 0.62): string {
 
 // Split each orbit by depth so the SVG can draw sections behind and in front of the body.
 function arcRender(seed: ArcSeed, t: number, scale: number, id: string, opacity = 1): ArcRender {
-  const spin = seed.phase + t * seed.speed * TAU
+  const rx = seed.a * scale
+  const ry = rx * seed.k
+  const cx = seed.cx * scale
+  const cy = seed.cy * scale
   const cu = Math.cos(seed.tilt)
   const su = Math.sin(seed.tilt)
-  const kz = Math.sqrt(Math.max(0, 1 - seed.k * seed.k))
+  const arc = `A${r2(rx)} ${r2(ry)} ${r2((seed.tilt * 180) / Math.PI)} 0 1 `
 
-  const N = 64
-  const span = seed.sweep * TAU
-  let front = ''
-  let back = ''
-  let prev: boolean | null = null
+  function point(angle: number) {
+    const x = rx * Math.cos(angle)
+    const y = ry * Math.sin(angle)
 
-  for (let i = 0; i <= N; i++) {
-    const th = spin + (i / N) * span
-    const ct = Math.cos(th)
-    const st = Math.sin(th)
-
-    const x = seed.a * (ct * cu + st * -su * seed.k) + seed.cx
-    const y = seed.a * (ct * su + st * cu * seed.k) + seed.cy
-    const z = seed.a * st * kz
-
-    const behind = z < 0
-    const sx = r2(x * scale)
-    const sy = r2(y * scale)
-    const cmd = behind !== prev ? 'M' : 'L'
-
-    if (behind) {
-      back += `${cmd}${sx} ${sy}`
-    } else {
-      front += `${cmd}${sx} ${sy}`
-    }
-
-    prev = behind
+    return `${r2(cx + x * cu - y * su)} ${r2(cy + x * su + y * cu)}`
   }
 
-  const gx = Math.cos(seed.tilt) * seed.a * scale
-  const gy = Math.sin(seed.tilt) * seed.a * scale
+  let from = (seed.phase + t * seed.speed * TAU) % TAU
+  const end = from + seed.sweep * TAU
+  let start = point(from)
+  let front = ''
+  let back = ''
+
+  // Depth changes sign every half turn. Split long arcs to avoid SVG center drift
+  // when rounding leaves their endpoints almost diametrically opposite.
+  for (let half = Math.floor(from / Math.PI); from < end; half++) {
+    const to = Math.min(end, (half + 1) * Math.PI)
+    const finish = point(to)
+
+    if (start !== finish) {
+      const mid = to - from > Math.PI / 2 ? arc + point((from + to) / 2) : ''
+      const path = `M${start}${mid}${arc}${finish}`
+
+      if (seed.k < 1 && half % 2 !== 0) {
+        back += path
+      } else {
+        front += path
+      }
+    }
+
+    from = to
+    start = finish
+  }
+
+  const gx = cu * rx
+  const gy = su * rx
 
   return {
     id,
@@ -154,10 +162,10 @@ function arcRender(seed: ArcSeed, t: number, scale: number, id: string, opacity 
     width: seed.width * scale,
     opacity,
     grad: {
-      x1: r2(seed.cx * scale - gx),
-      y1: r2(seed.cy * scale - gy),
-      x2: r2(seed.cx * scale + gx),
-      y2: r2(seed.cy * scale + gy),
+      x1: r2(cx - gx),
+      y1: r2(cy - gy),
+      x2: r2(cx + gx),
+      y2: r2(cy + gy),
       stops: [wheel(seed.hue), wheel(seed.hue + seed.hueSpan * 0.5), wheel(seed.hue + seed.hueSpan)],
     },
   }
@@ -260,6 +268,14 @@ const NOTIF_DIST = 1.003
 
 const NOTIF_R = 0.15
 const NOTIF_POP = 1.14
+const NOTIF_TIME = 0.45
+
+// The badge and the plush pop share the same measured bounce.
+function popCurve(t: number) {
+  const p = clamp(t / NOTIF_TIME)
+
+  return p < 1 ? 1 + (NOTIF_POP - 1) * Math.sin(p * Math.PI) * (1 - p * 0.35) : 1
+}
 
 const NOTIF_MARGIN = 0.054
 
@@ -277,7 +293,8 @@ export {
   NOTIF_ANGLE,
   NOTIF_DIST,
   NOTIF_R,
-  NOTIF_POP,
+  NOTIF_TIME,
+  popCurve,
   NOTIF_MARGIN,
 }
 export type { DotRender, ArcSpec, ArcRender, ArcSeed }

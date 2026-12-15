@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { HALF_VIEWBOX } from '../core/geometry.js'
-import { warpRadii } from './transition.js'
 import type { PlushTransition, TransitionFrame } from './transition.js'
 import { VIEWBOX_SIZE, createWarp } from './warp.js'
 
@@ -19,7 +18,6 @@ interface PlushBodyProps {
   change: BodyChange
   transition: PlushTransition
   frame: TransitionFrame
-  clock: () => number
   size?: number
 }
 
@@ -54,13 +52,13 @@ function PlushBody(props: PlushBodyProps) {
   return image(frame.body === 'before' ? change.before.url : change.after.url)
 }
 
-function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
+function WarpCanvas({ change, size, frame }: PlushBodyProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const connected = useRef(false)
   const renderer = useRef<ReturnType<typeof createWarp>>(null)
   const [warp, setWarp] = useState<ReturnType<typeof createWarp>>(null)
   const side = Math.round((size ?? VIEWBOX_SIZE) * (globalThis.devicePixelRatio || 1))
-  const { before, after, startTime } = change
+  const { before, after } = change
 
   useLayoutEffect(() => {
     if (!before.url || !after.url) {
@@ -77,7 +75,7 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
 
     let active = true
 
-    void gl.loadBodies(before.url, after.url).then(
+    void gl.loadBodies(before.url, after.url, before.radii, after.radii).then(
       () => {
         if (active) {
           setWarp(gl)
@@ -103,15 +101,10 @@ function WarpCanvas({ change, size, clock, frame }: PlushBodyProps) {
         }
       })
     }
-  }, [before.url, after.url])
+  }, [before, after])
 
   useLayoutEffect(() => {
-    if (!warp) {
-      return
-    }
-
-    const radii = warpRadii(before.radii, after.radii, clock() - startTime)
-    warp.draw(before.radii, after.radii, radii, frame.blend)
+    warp?.draw(frame.blend)
   })
 
   return (

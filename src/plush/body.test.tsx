@@ -29,12 +29,7 @@ it('reuses the canvas during Strict Mode replay and releases WebGL on unmount', 
       root.render(
         <StrictMode>
           <svg>
-            <PlushBody
-              change={change}
-              transition="warp"
-              clock={() => 0.1}
-              frame={transitionFrame('warp', 0.1)}
-            />
+            <PlushBody change={change} transition="warp" frame={transitionFrame('warp', 0.1)} />
           </svg>
         </StrictMode>,
       ),
@@ -86,12 +81,7 @@ it.each(['context', 'compile', 'link'])('uses the destination image when warp fa
     flushSync(() =>
       root.render(
         <svg>
-          <PlushBody
-            change={change}
-            transition="warp"
-            clock={() => 0.1}
-            frame={transitionFrame('warp', 0.1)}
-          />
+          <PlushBody change={change} transition="warp" frame={transitionFrame('warp', 0.1)} />
         </svg>,
       ),
     )

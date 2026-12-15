@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { BotEngine } from '../core/engine'
+import { radiusAtAngle } from '../core/contour'
+import { lerp, TAU } from '../core/math'
 import { BODY_RADIUS } from '../core/geometry'
 import { SHAPE_BY_ID } from '../core/shapes'
-import {
-  DURATION,
-  POP,
-  SHRINK_TIME,
-  PLUSH_TRANSITIONS,
-  popCurve,
-  warpRadii,
-  transitionFrame,
-} from './transition'
+import { DURATION, POP, SHRINK_TIME, PLUSH_TRANSITIONS, popCurve, transitionFrame } from './transition'
 
 const STEP_SIZE = 1 / 240
 
@@ -98,10 +92,13 @@ describe('body transitions', () => {
 
     for (let s = 0; s <= DURATION.warp + 0.05; s += STEP_SIZE * 7) {
       const engineUnderTest = bodyShape.shapeAtTime(t0 + s)
-      const warp = warpRadii(before, after, s)
+      const { blend } = transitionFrame('warp', s)
 
-      for (let i = 0; i < warp.length; i++) {
-        expect(warp[i]).toBeCloseTo(engineUnderTest[i]!, 12)
+      // The fragment shader interpolates two sampled radii, including between profile points.
+      for (let i = 0; i < before.length * 2; i++) {
+        const angle = (i * TAU) / (before.length * 2)
+        const radius = lerp(radiusAtAngle(before, angle), radiusAtAngle(after, angle), blend)
+        expect(radius).toBeCloseTo(radiusAtAngle(engineUnderTest, angle), 12)
       }
     }
   })
