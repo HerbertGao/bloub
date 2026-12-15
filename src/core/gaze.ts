@@ -2,31 +2,38 @@ import type { Look } from './engine.js'
 import type { ExpressionId } from './expressions.js'
 import { clamp, easings } from './math.js'
 
-export const YAW_MAX = 16
-export const PITCH_MAX = 13
+/** Compute a gaze target from the elapsed seconds since the script started. */
+type GazeScript = (t: number) => Look
 
-export const PITCH = 10
+/** Normalized pointer position and progress through a turn toward it. */
+interface Aim {
+  /** Horizontal offset in [-1, 1], positive to the right. */
+  nx: number
+  /** Vertical offset in [-1, 1], positive downward. */
+  ny: number
+  /** Turn progress from 0 at the starting pose to 1 at the target. */
+  turnProgress: number
+  /** Set to `true` while tracking a pointer to suppress automatic gaze drift. */
+  pointer: boolean
+}
 
-export const TURN = 26
+const YAW_MAX = 16
+const PITCH_MAX = 13
 
-export const SPIN = 360
+const PITCH = 10
+const TURN = 26
+const SPIN = 360
 
-export const TURN_TIME = 1.1
+/** Duration in seconds of the turn into or out of pointer tracking. */
+const TURN_TIME = 1.1
 
-export const MOODS: readonly ExpressionId[] = [
-  'surprised',
-  'happy',
-  'laughing',
-  'excited',
-  'proud',
-  'unimpressed',
-]
+const MOODS: readonly ExpressionId[] = ['surprised', 'happy', 'laughing', 'excited', 'proud', 'unimpressed']
 
-export type GazeScript = (t: number) => Look
+/** Duration of the full turn produced by `spinLook`, in seconds. */
+const SPIN_TIME = 1.5
 
-export const SPIN_TIME = 1.5
-
-export const spinLook: GazeScript = (t) => ({
+/** Gaze script that makes one full turn over `SPIN_TIME` seconds and settles into the pose. */
+const spinLook: GazeScript = (t) => ({
   yaw: 0,
   pitch: 0,
   mix: 0,
@@ -34,15 +41,8 @@ export const spinLook: GazeScript = (t) => ({
   wander: 1,
 })
 
-/** nx and ny are pointer offsets in [-1, 1]. turnProgress blends from the pose to the target. */
-export interface Aim {
-  nx: number
-  ny: number
-  turnProgress: number
-  pointer: boolean
-}
-
-export function lookTarget({ nx, ny, turnProgress, pointer }: Aim): Look {
+/** Convert normalized pointer offsets and turn progress into a gaze target for `BotEngine.setLook`. */
+function lookTarget({ nx, ny, turnProgress, pointer }: Aim): Look {
   return {
     yaw: -TURN + nx * YAW_MAX,
     pitch: PITCH - ny * PITCH_MAX,
@@ -51,3 +51,6 @@ export function lookTarget({ nx, ny, turnProgress, pointer }: Aim): Look {
     wander: pointer ? 0 : 1,
   }
 }
+
+export { YAW_MAX, PITCH_MAX, PITCH, TURN, SPIN, TURN_TIME, MOODS, SPIN_TIME, spinLook, lookTarget }
+export type { GazeScript, Aim }

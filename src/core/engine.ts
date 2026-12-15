@@ -1,73 +1,104 @@
-import { arcRender, type ArcRender, type DotRender } from './decor.js'
-import { blendExpression, type BotExpression } from './expressions.js'
+import { arcRender } from './decor.js'
+import type { ArcRender, DotRender } from './decor.js'
+import { blendExpression } from './expressions.js'
+import type { BotExpression } from './expressions.js'
 import { eyeOffset } from './eyeFit.js'
 import { blinkScale, eyePoses, liveliness } from './face.js'
 import { clamp, easings, lerp, r2 } from './math.js'
-import {
-  blend,
-  capsulePath,
-  closedPath,
-  radiusAtAngle,
-  toPoints,
-  type Point,
-  type Silhouette,
-} from './contour.js'
-import { STATE_BY_ID, type Pose, type StateDef, type StateId } from './states.js'
+import { blend, capsulePath, closedPath, radiusAtAngle, toPoints } from './contour.js'
+import type { Point, Silhouette } from './contour.js'
+import { STATE_BY_ID } from './states.js'
+import type { Pose, StateDef, StateId } from './states.js'
 
-export interface RenderedEye {
+/** An eye projected onto the visible side of the avatar. */
+interface RenderedEye {
+  /** SVG path data for the eye before projection. */
   d: string
+  /** SVG transform that positions, rotates and scales the eye. */
   matrix: string
+  /** Opacity after fading the eye near the silhouette edge. */
   alpha: number
+  /** Untransformed width in SVG units. */
   w: number
+  /** Untransformed height in SVG units. */
   h: number
-  /** Vertical scale including the current blink. rest is the scale of the expression alone. */
+  /** Vertical scale including the current blink. */
   open: number
+  /** Vertical scale of the expression before blinking. */
   rest: number
 }
 
-export interface BotFrame {
+/** Drawing instructions for one sample of the animation. Positions and sizes use SVG units. */
+interface BotFrame {
+  /** SVG path data for the body outline, computed on first access. */
   bodyPath: string
+  /** Opacity of the body from 0 to 1. */
   bodyAlpha: number
+  /** Visible eyes in drawing order. Eyes facing away from the viewer are omitted. */
   eyes: RenderedEye[]
+  /** Visible particles, including any custom paths and color overrides. */
   dots: DotRender[]
+  /** Draw particles before the body when true. */
   dotsBehind: boolean
+  /** Orbit paths split into back and front segments for layering around the body. */
   arcs: ArcRender[]
+  /** Center and radius of the notification badge, or `null` when absent. */
   notif: { x: number; y: number; r: number } | null
+  /** Center and radius of the circular cutout around the badge, or `null` when absent. */
   notch: { x: number; y: number; r: number } | null
 }
 
-/** Yaw and pitch are absolute degrees. mix controls direction, wander controls automatic gaze drift. */
-export interface Look {
+/** Gaze override applied on top of a pose or expression. */
+interface Look {
+  /** Target horizontal rotation in degrees. */
   yaw: number
+  /** Target vertical rotation in degrees. */
   pitch: number
+  /** Blend from the pose direction at 0 to the target direction at 1. */
   mix: number
+  /** Additional rotation in degrees subtracted from yaw after blending. */
   spin: number
+  /** Automatic gaze drift multiplier. Use 0 to disable drift. */
   wander: number
+  /** Blink strength from 0 (disabled) to 1 (full). Defaults to 1. */
   blink?: number
 }
 
 const FORCED_BLINK = 0.2
 
-const NO_LOOK: Look = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 1 }
+const NO_LOOK: Look = {
+  yaw: 0,
+  pitch: 0,
+  mix: 0,
+  spin: 0,
+  wander: 1,
+}
 
-const lerpLook = (a: Look, b: Look, t: number): Look => ({
-  yaw: lerp(a.yaw, b.yaw, t),
-  pitch: lerp(a.pitch, b.pitch, t),
-  mix: lerp(a.mix, b.mix, t),
-  spin: lerp(a.spin, b.spin, t),
-  wander: lerp(a.wander, b.wander, t),
-  ...(a.blink === undefined && b.blink === undefined ? {} : { blink: lerp(a.blink ?? 1, b.blink ?? 1, t) }),
-})
+function lerpLook(a: Look, b: Look, t: number): Look {
+  return {
+    yaw: lerp(a.yaw, b.yaw, t),
+    pitch: lerp(a.pitch, b.pitch, t),
+    mix: lerp(a.mix, b.mix, t),
+    spin: lerp(a.spin, b.spin, t),
+    wander: lerp(a.wander, b.wander, t),
+    ...(a.blink === undefined && b.blink === undefined
+      ? {}
+      : { blink: lerp(a.blink ?? 1, b.blink ?? 1, t) }),
+  }
+}
 
-const lerpEye = (a: Pose['eyes'][number], b: Pose['eyes'][number], t: number) => ({
-  w: lerp(a.w, b.w, t),
-  h: lerp(a.h, b.h, t),
-  open: lerp(a.open, b.open, t),
-  tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
-})
+function lerpEye(a: Pose['eyes'][number], b: Pose['eyes'][number], t: number) {
+  return {
+    w: lerp(a.w, b.w, t),
+    h: lerp(a.h, b.h, t),
+    open: lerp(a.open, b.open, t),
+    tilt: lerp(a.tilt ?? 0, b.tilt ?? 0, t),
+  }
+}
 
 function blendPose(a: Pose, b: Pose, t: number): Pose {
   const out = 1 - t
+
   return {
     sil: blend(a.sil, b.sil, t),
     offX: lerp(a.offX, b.offX, t),
@@ -94,42 +125,65 @@ function blendPose(a: Pose, b: Pose, t: number): Pose {
   }
 }
 
-/** Apply changes at explicit times in seconds. Sampling the same time twice gives the same frame. */
-export class BotEngine {
+/**
+ * Samples avatar geometry without a DOM or animation loop. Pass times in seconds on the same clock
+ * when changing state and sampling frames.
+ *
+ * @example
+ * ```ts
+ * import { BotEngine } from '@meowsora/bloub'
+ *
+ * const engine = new BotEngine()
+ * engine.setState('wink', 1)
+ * const frame = engine.sample(1.5)
+ * ```
+ */
+class BotEngine {
+  /** Resting body radius in output units. */
   readonly scale: number
 
   private cur: StateId
   private prev: StateId | null = null
-
   private frozenStart: Pose | null = null
-
   private frozenOffset: { x: number; y: number } | null = null
+
   private tCur = 0
   private tPrev = 0
-
   private posePhase = 0
   private previousPosePhase = 0
   private blinkAt = -10
+
   private pts: Point[] = []
   private shape: number[] | null = null
   private shapePrev: number[] | null = null
   private shapeAt = -10
+
   private expr: BotExpression | null = null
   private exprPrev: BotExpression | null = null
   private exprAt = -10
 
-  /** Retain each source weight when an expression changes midway through a blend. */
+  // Retain each source weight when an expression changes midway through a blend.
   private expressionStart: { id: string | null; weight: number }[] | null = null
+
   private look: Look = NO_LOOK
   private lookPrev: Look = NO_LOOK
   private lookAt = -10
-
   private lookMorph = 0.24
 
+  /** Duration of shape and expression transitions in seconds. */
   static readonly SHAPE_MORPH = 0.45
 
+  /** Default duration of a gaze transition in seconds. */
   static readonly LOOK_MORPH = 0.24
 
+  /**
+   * Initialize the engine at time zero.
+   *
+   * @param scale - Resting radius in output units. Defaults to 100.
+   * @param initial - Starting state. Defaults to `idle`.
+   * @param shape - Sampled radii from a `BotShape`, or `null` for the state silhouette.
+   * @param expression - Base face, or `null` for the state face.
+   */
   constructor(
     scale = 100,
     initial: StateId = 'idle',
@@ -142,24 +196,31 @@ export class BotEngine {
     this.expr = expression
   }
 
+  /** Change the base face at `now` seconds (default 0). Pass `null` to use the state's own face. */
   setExpression(expression: BotExpression | null, now = 0) {
-    if (expression === this.expr) return
+    if (expression === this.expr) {
+      return
+    }
 
     const k = (now - this.exprAt) / BotEngine.SHAPE_MORPH
+
     if (this.expr && this.exprPrev && k >= 0 && k < 1) {
       const t = easings.easeOutQuint(clamp(k))
       const startValue = this.expressionStart ?? [{ id: this.exprPrev.id, weight: 1 }]
+
       this.expressionStart = [
         ...startValue
           .map(({ id, weight }) => ({ id, weight: weight * (1 - t) }))
           .filter(({ weight }) => weight > 1e-9),
         { id: this.expr.id, weight: t },
       ]
+
       this.exprPrev = blendExpression(this.exprPrev, this.expr, t)
     } else {
       this.expressionStart = null
       this.exprPrev = this.expr
     }
+
     this.expr = expression
     this.exprAt = now
   }
@@ -167,14 +228,29 @@ export class BotEngine {
   private exprAtTime(now: number): BotExpression | null {
     const to = this.expr
     const from = this.exprPrev
-    if (!to || !from) return to
+
+    if (!to || !from) {
+      return to
+    }
+
     const k = (now - this.exprAt) / BotEngine.SHAPE_MORPH
-    if (k >= 1) return to
+
+    if (k >= 1) {
+      return to
+    }
+
     return blendExpression(from, to, easings.easeOutQuint(clamp(k)))
   }
 
+  /**
+   * Change the base shape at `now` seconds (default 0). Pass `null` to use the state's own shape.
+   * Use the original `BotShape.radii` array to preserve the built-in eye placement corrections.
+   */
   setShape(radii: number[] | null, now = 0) {
-    if (radii === this.shape) return
+    if (radii === this.shape) {
+      return
+    }
+
     this.shapePrev = this.shape
     this.shape = radii
     this.shapeAt = now
@@ -183,14 +259,26 @@ export class BotEngine {
   private shapeAtTime(now: number): number[] | null {
     const to = this.shape
     const from = this.shapePrev
-    if (!to || !from) return to
+
+    if (!to || !from) {
+      return to
+    }
+
     const k = (now - this.shapeAt) / BotEngine.SHAPE_MORPH
-    if (k >= 1) return to
+
+    if (k >= 1) {
+      return to
+    }
+
     const t = easings.easeOutQuint(clamp(k))
 
     return to.map((r, i) => lerp(from[i] ?? r, r, t))
   }
 
+  /**
+   * Blend toward a gaze target starting at `now` seconds. Pass `null` to restore natural gaze.
+   * The optional `morph` duration is in seconds and defaults to `BotEngine.LOOK_MORPH`.
+   */
   setLook(look: Look | null, now: number, morph = BotEngine.LOOK_MORPH) {
     if (
       look &&
@@ -198,6 +286,7 @@ export class BotEngine {
     ) {
       return
     }
+
     this.lookPrev = this.lookAtTime(now)
     this.look = look ?? NO_LOOK
     this.lookAt = now
@@ -206,52 +295,86 @@ export class BotEngine {
 
   private lookAtTime(now: number): Look {
     const k = (now - this.lookAt) / this.lookMorph
-    if (k >= 1) return this.look
+
+    if (k >= 1) {
+      return this.look
+    }
+
     return lerpLook(this.lookPrev, this.look, easings.easeOutQuint(clamp(k)))
   }
 
   private posed(def: StateDef, t: number, shape: number[] | null, expr: BotExpression | null): Pose {
     let pose = def.pose(t)
+
     if (def.baseBody && shape) {
-      pose = { ...pose, sil: { ...pose.sil, radii: shape } }
+      pose = {
+        ...pose,
+        sil: {
+          ...pose.sil,
+          radii: shape,
+        },
+      }
     }
+
     if (def.baseFace && expr) {
-      pose = { ...pose, gaze: expr.gaze, split: expr.split, eyes: expr.eyes }
+      pose = {
+        ...pose,
+        gaze: expr.gaze,
+        split: expr.split,
+        eyes: expr.eyes,
+      }
     }
+
     return pose
   }
 
-  /** Blend eye offsets over both shape and expression changes to keep the eyes inside the body. */
+  // Blend eye offsets over both shape and expression changes to keep the eyes inside the body.
   private offsetAtTime(now: number, state: StateId): { x: number; y: number } {
-    const interpolateOffset = (
+    function interpolateOffset(
       startTime: number,
       duration: number,
       a: { x: number; y: number },
       b: { x: number; y: number },
-    ) => {
-      if (a === b) return b
+    ) {
+      if (a === b) {
+        return b
+      }
+
       const k = (now - startTime) / duration
-      if (k >= 1) return b
+
+      if (k >= 1) {
+        return b
+      }
+
       const t = easings.easeOutQuint(clamp(k))
+
       return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
     }
 
     const startValue = (radii: number[] | null) => {
-      if (!this.expressionStart) return eyeOffset(radii, state, this.exprPrev?.id ?? null)
+      if (!this.expressionStart) {
+        return eyeOffset(radii, state, this.exprPrev?.id ?? null)
+      }
+
       let x = 0
       let y = 0
+
       for (const { id, weight } of this.expressionStart) {
         const d = eyeOffset(radii, state, id)
         x += d.x * weight
         y += d.y * weight
       }
+
       return { x, y }
     }
 
     const forShape = (radii: number[] | null) => {
       const endValue = eyeOffset(radii, state, this.expr?.id ?? null)
 
-      if (now - this.exprAt >= BotEngine.SHAPE_MORPH) return endValue
+      if (now - this.exprAt >= BotEngine.SHAPE_MORPH) {
+        return endValue
+      }
+
       return interpolateOffset(this.exprAt, BotEngine.SHAPE_MORPH, startValue(radii), endValue)
     }
 
@@ -263,21 +386,34 @@ export class BotEngine {
     )
   }
 
+  /** Current target state, including during a transition. */
   get state(): StateId {
     return this.cur
   }
 
-  /** The player may sleep once morphs and forced blinks have settled. */
+  /**
+   * Check whether state, shape and expression transitions and blinks have settled at `now` seconds.
+   * Gaze and custom layer animations can still be running.
+   */
   quiet(now: number): boolean {
     const morph = STATE_BY_ID.get(this.cur)!.morph
-    if (now - this.tCur < morph) return false
-    if (now - this.shapeAt < BotEngine.SHAPE_MORPH || now - this.exprAt < BotEngine.SHAPE_MORPH)
+
+    if (now - this.tCur < morph) {
       return false
-    if (now - this.blinkAt < FORCED_BLINK) return false
+    }
+
+    if (now - this.shapeAt < BotEngine.SHAPE_MORPH || now - this.exprAt < BotEngine.SHAPE_MORPH) {
+      return false
+    }
+
+    if (now - this.blinkAt < FORCED_BLINK) {
+      return false
+    }
+
     return this.lookAtTime(now).blink === 0 || liveliness(now).lid >= 1
   }
 
-  /** Jump to a clean pose, discarding any transition in progress. */
+  /** Restart the given state at `now` seconds without blending from the previous pose. */
   reset(id: StateId, now: number) {
     this.cur = id
     this.prev = null
@@ -291,9 +427,16 @@ export class BotEngine {
   }
 
   private origin(now: number, shape: number[] | null, expr: BotExpression | null): Pose | null {
-    if (this.frozenStart) return this.frozenStart
-    if (!this.prev) return null
+    if (this.frozenStart) {
+      return this.frozenStart
+    }
+
+    if (!this.prev) {
+      return null
+    }
+
     const prevDef = STATE_BY_ID.get(this.prev)!
+
     return this.posed(prevDef, Math.max(0, now - this.tPrev + this.previousPosePhase), shape, expr)
   }
 
@@ -303,9 +446,17 @@ export class BotEngine {
     const expr = this.exprAtTime(now)
     const pose = this.posed(def, Math.max(0, now - this.tCur + this.posePhase), shape, expr)
     const since = now - this.tCur
-    if (since >= def.morph) return pose
+
+    if (since >= def.morph) {
+      return pose
+    }
+
     const origin = this.origin(now, shape, expr)
-    if (!origin) return pose
+
+    if (!origin) {
+      return pose
+    }
+
     return blendPose(origin, pose, easings.easeOutQuint(clamp(since / def.morph)))
   }
 
@@ -314,15 +465,28 @@ export class BotEngine {
     const offset = this.offsetAtTime(now, this.cur)
     const since = now - this.tCur
 
-    if (since >= def.morph || !this.prev) return offset
+    if (since >= def.morph || !this.prev) {
+      return offset
+    }
+
     const before = this.frozenOffset ?? this.offsetAtTime(now, this.prev)
     const ratio = easings.easeOutQuint(clamp(since / def.morph))
+
     return { x: lerp(before.x, offset.x, ratio), y: lerp(before.y, offset.y, ratio) }
   }
 
-  /** An interrupted transition starts at the blended pose currently visible on screen. */
+  /**
+   * Transition from the visible pose to a new state. Selecting the current state has no effect.
+   *
+   * @param id - Target state.
+   * @param now - Transition start time in seconds.
+   * @param posePhase - Offset into the target pose in seconds. Defaults to zero.
+   */
   setState(id: StateId, now: number, posePhase = 0) {
-    if (id === this.cur) return
+    if (id === this.cur) {
+      return
+    }
+
     const morph = STATE_BY_ID.get(this.cur)!.morph
     const interrupted = this.prev !== null && now - this.tCur < morph
     this.frozenStart = interrupted ? this.blendedPose(now) : null
@@ -334,9 +498,12 @@ export class BotEngine {
     this.cur = id
     this.tCur = now
 
-    if (STATE_BY_ID.get(id)?.blinkIn) this.blinkAt = now
+    if (STATE_BY_ID.get(id)?.blinkIn) {
+      this.blinkAt = now
+    }
   }
 
+  /** Sample a frame at `now` seconds. Sampling does not advance the clock or change the active state. */
   sample(now: number): BotFrame {
     const R = this.scale
     const def = STATE_BY_ID.get(this.cur)!
@@ -348,6 +515,7 @@ export class BotEngine {
     const since = now - this.tCur
 
     const origin = since < def.morph ? this.origin(now, shape, expr) : null
+
     if (origin) {
       const ratio = easings.easeOutQuint(clamp(since / def.morph))
       pose = blendPose(origin, pose, ratio)
@@ -355,7 +523,11 @@ export class BotEngine {
 
     const alive = pose.eyeAlpha > 0.01
     const look = this.lookAtTime(now)
-    const life = liveliness(now, { wander: alive ? look.wander : 0, blink: alive })
+
+    const life = liveliness(now, {
+      wander: alive ? look.wander : 0,
+      blink: alive,
+    })
 
     const gaze = {
       yaw: lerp(pose.gaze.yaw, look.yaw, look.mix) + life.dYaw - look.spin,
@@ -381,17 +553,25 @@ export class BotEngine {
 
     const silhouette: Silhouette = { ...sil, radii: sil.radii.slice() }
     let contour: string | undefined
+
     const tracePath = () => (contour ??= closedPath(toPoints(silhouette, R, this.pts)))
 
-    const bodyRadius = (x: number, y: number) =>
-      radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - pose.sil.rot)
+    function bodyRadius(x: number, y: number) {
+      return radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - pose.sil.rot)
+    }
 
     const eyes: RenderedEye[] = []
+
     if (pose.eyeAlpha > 0.01) {
       const poses = eyePoses(gaze, R, pose.split)
+
       for (let i = 0; i < 2; i++) {
         const e = poses[i]!
-        if (e.depth <= 0.02) continue
+
+        if (e.depth <= 0.02) {
+          continue
+        }
+
         const cfg = pose.eyes[i]!
         const fit = bodyRadius(e.x, e.y)
 
@@ -404,6 +584,7 @@ export class BotEngine {
         const cy2 = -e.b * sp + e.d * cp
 
         const k = blinkScale(Math.min(lid, cfg.open))
+
         eyes.push({
           d: capsulePath(cfg.w * R, cfg.h * R),
           w: cfg.w * R,
@@ -418,7 +599,12 @@ export class BotEngine {
 
     const dots = pose.dots
       .filter((p) => p.opacity > 0.01 && p.r > 0.0005)
-      .map((p) => ({ ...p, x: (p.x + offX) * R, y: (p.y + offY) * R, r: p.r * R }))
+      .map((p) => ({
+        ...p,
+        x: (p.x + offX) * R,
+        y: (p.y + offY) * R,
+        r: p.r * R,
+      }))
 
     const nFit = pose.notif ? bodyRadius(pose.notif.x, pose.notif.y) : 1
     const nx = pose.notif ? (pose.notif.x * nFit + offX) * R : 0
@@ -442,3 +628,6 @@ export class BotEngine {
     }
   }
 }
+
+export { BotEngine }
+export type { RenderedEye, BotFrame, Look }

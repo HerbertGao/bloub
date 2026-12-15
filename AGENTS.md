@@ -16,7 +16,9 @@ Use English throughout the repository, including documentation, comments, identi
 
 ## TypeScript and JavaScript
 
-- Put imports at the top. Use `import type` for type-only imports.
+- Put imports at the top. Use `import type` for type-only imports. Group file-level types and interfaces below the imports and above runtime code.
+- Document public APIs with English JSDoc on their declarations. Include units, defaults and examples when useful. Use `//` for internal implementation notes.
+- Prefer named function declarations for components and helpers. Use arrows for inline callbacks and closures that depend on lexical `this` or type narrowing.
 - Always use braces and multiline bodies for `if`, `else` and loops, even for a single statement.
 - Leave exactly one blank line between function definitions, including nested functions, components and methods. Keep leading comments attached to their functions.
 - Separate consecutive multiline declarations and distinct steps with one blank line. Keep related short declarations together.

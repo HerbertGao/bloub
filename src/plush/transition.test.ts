@@ -30,7 +30,10 @@ describe('body transitions', () => {
         true,
         true,
       ])
-      if (t === 'cut') continue
+
+      if (t === 'cut') {
+        continue
+      }
 
       const startTime = transitionFrame(t, 0)
       expect(startTime.sx, t).toBeCloseTo(1, 6)
@@ -42,16 +45,22 @@ describe('body transitions', () => {
     for (const t of PLUSH_TRANSITIONS.filter((t) => t !== 'cut')) {
       let previous = transitionFrame(t, 0)
       let maxChange = 0
+
       for (let s = STEP_SIZE; s <= DURATION[t] + STEP_SIZE; s += STEP_SIZE) {
         const r = transitionFrame(t, s)
 
-        const weight = (x: typeof r) => (x.body === 'before' ? 0 : x.body === 'after' ? 1 : x.blend)
+        function weight(x: typeof r) {
+          return x.body === 'before' ? 0 : x.body === 'after' ? 1 : x.blend
+        }
 
         if (r.body !== previous.body && r.body !== 'both' && previous.body !== 'both') {
           expect(Math.max(r.sx * r.sy, previous.sx * previous.sy), `${t} switches at ${s}`).toBeLessThan(
             EDGE_ON,
           )
-        } else maxChange = Math.max(maxChange, Math.abs(weight(r) - weight(previous)))
+        } else {
+          maxChange = Math.max(maxChange, Math.abs(weight(r) - weight(previous)))
+        }
+
         maxChange = Math.max(maxChange, Math.abs(r.sx - previous.sx), Math.abs(r.sy - previous.sy))
         previous = r
       }
@@ -64,7 +73,10 @@ describe('body transitions', () => {
     for (let s = 0; s < DURATION.flip; s += STEP_SIZE) {
       const r = transitionFrame('flip', s)
       const before = transitionFrame('flip', s - STEP_SIZE)
-      if (r.switched && !before.switched) expect(r.sx).toBeLessThan(EDGE_ON)
+
+      if (r.switched && !before.switched) {
+        expect(r.sx).toBeLessThan(EDGE_ON)
+      }
     }
   })
 
@@ -83,10 +95,14 @@ describe('body transitions', () => {
     const t0 = 3.2
     engine.setShape(after, t0)
     const bodyShape = engine as unknown as { shapeAtTime(t: number): number[] }
+
     for (let s = 0; s <= DURATION.warp + 0.05; s += STEP_SIZE * 7) {
       const engineUnderTest = bodyShape.shapeAtTime(t0 + s)
       const warp = warpRadii(before, after, s)
-      for (let i = 0; i < warp.length; i++) expect(warp[i]).toBeCloseTo(engineUnderTest[i]!, 12)
+
+      for (let i = 0; i < warp.length; i++) {
+        expect(warp[i]).toBeCloseTo(engineUnderTest[i]!, 12)
+      }
     }
   })
 })

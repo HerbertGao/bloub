@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES, STATE_BY_ID } from '../src'
+import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES } from '../src'
 import type { ExpressionId, StateId } from '../src'
 import {
   DEFAULT_TRANSITION,
@@ -97,7 +97,7 @@ function Preview({ dark }: { dark: boolean }) {
   const [motion, setMotion] = useState<Motion>('idle')
   const [replay, setReplay] = useState(0)
 
-  const flat = STATE_BY_ID.get(motion as StateId)?.id ?? 'idle'
+  const flat = flatStates.find((state) => state === motion) ?? 'idle'
   const plush = PLUSH_STATES.find((state) => state === motion) ?? 'idle'
 
   const appearance = {

@@ -1,14 +1,58 @@
 import type { BotExpression, ExpressionId } from '../core/expressions.js'
-import { SHAPES, type ShapeId } from '../core/shapes.js'
+import { SHAPES } from '../core/shapes.js'
+import type { ShapeId } from '../core/shapes.js'
 import type { EyeCfg } from '../core/states.js'
 
-export type PlushCharacterId = 'nexo' | 'vita' | 'cloe' | 'malu' | 'yoshi' | 'fred'
+/** Identifier of a preset character with its own textures, colors and face. */
+type PlushCharacterId = 'nexo' | 'vita' | 'cloe' | 'malu' | 'yoshi' | 'fred'
 
-export type PlushShapeId = ShapeId
-export const PLUSH_SHAPES: readonly PlushShapeId[] = SHAPES.map(({ id }) => id)
+/** Body shape available for a custom plush avatar. */
+type PlushShapeId = ShapeId
 
-export type PlushState = 'idle' | 'wink' | 'wide' | 'thinking' | 'notify' | 'asleep' | 'failed'
-export const PLUSH_STATES: readonly PlushState[] = [
+/** Animation state accepted by `PlushBot`. */
+type PlushState = 'idle' | 'wink' | 'wide' | 'thinking' | 'notify' | 'asleep' | 'failed'
+
+/** WebP textures and placement measurements for one plush eye. */
+interface PlushPad {
+  /** Filename of the horizontal eye texture. */
+  file: string
+  /** Filenames of the horizontal (`x`) and vertical (`y`) eye textures. */
+  images: { x: string; y: string }
+  /** Shorter dimension of the resting eye in body radius units. */
+  shortSide: number
+  /** Width multiplier for the rounded part of the eye texture. */
+  kw: number
+  /** Height multiplier for the rounded part of the eye texture. */
+  kh: number
+  /** Horizontal adjustment in body radius units. */
+  dx: number
+  /** Vertical adjustment in body radius units. */
+  dy: number
+}
+
+/** Artwork, body shape and default expression of a preset plush avatar. */
+interface PlushCharacter {
+  /** Preset name accepted by the `character` prop. */
+  id: PlushCharacterId
+  /** Outline used to position the eyes and morph the body. */
+  shape: ShapeId
+  /** Preset hex color used for matching details such as thinking dots. */
+  ink: string
+  /** WebP body filename relative to the asset directory. */
+  body: string
+  /** Textures and offsets for the left and right eyes. */
+  pads: [PlushPad, PlushPad]
+  /** Default expression when no state or prop supplies another face. */
+  face: BotExpression
+}
+
+type PadMetrics = [number, number, number, number]
+
+/** Shape IDs available for custom, tinted plush bodies. */
+const PLUSH_SHAPES: readonly PlushShapeId[] = SHAPES.map(({ id }) => id)
+
+/** Animation states supported by `PlushBot`. */
+const PLUSH_STATES: readonly PlushState[] = [
   'idle',
   'wink',
   'wide',
@@ -18,30 +62,16 @@ export const PLUSH_STATES: readonly PlushState[] = [
   'failed',
 ]
 
-export interface PlushPad {
-  file: string
-  images: { x: string; y: string }
-  shortSide: number
-  kw: number
-  kh: number
-  dx: number
-  dy: number
+function eyeConfig(w: number, h: number, tilt = 0): EyeCfg {
+  return {
+    w,
+    h,
+    tilt,
+    open: 1,
+  }
 }
 
-export interface PlushCharacter {
-  id: PlushCharacterId
-  shape: ShapeId
-  ink: string
-  body: string
-  pads: [PlushPad, PlushPad]
-  face: BotExpression
-}
-
-const eyeConfig = (w: number, h: number, tilt = 0): EyeCfg => ({ w, h, tilt, open: 1 })
-
-type PadMetrics = [number, number, number, number]
-
-/** Each eye bitmap has a measured width, height and two offsets in radius units. */
+// Each eye bitmap has a measured width, height and two offsets in radius units.
 const PAD_METRICS: Record<PlushCharacterId, [PadMetrics, PadMetrics]> = {
   nexo: [
     [0.8463031722054379, 1.1432813538461537, 0.035, -0.065],
@@ -69,12 +99,13 @@ const PAD_METRICS: Record<PlushCharacterId, [PadMetrics, PadMetrics]> = {
   ],
 }
 
-const pad = (id: string, i: number, eye: EyeCfg, [w, h, dx, dy]: PadMetrics): PlushPad => {
+function pad(id: string, i: number, eye: EyeCfg, [w, h, dx, dy]: PadMetrics): PlushPad {
   const shortSide = Math.min(eye.w, eye.h)
 
   const dw = eye.w > eye.h ? eye.w - shortSide : 0
   const dh = eye.h > eye.w ? eye.h - shortSide : 0
   const name = `${id}-eye${i}`
+
   return {
     file: `${name}-x.webp`,
     images: { x: `${name}-x.webp`, y: `${name}-y.webp` },
@@ -97,17 +128,28 @@ function createCharacter(
   roll = 0,
 ): PlushCharacter {
   const [p0, p1] = PAD_METRICS[id]
+
   return {
     id,
     shape,
     ink,
     body: `${id}-body.webp`,
     pads: [pad(id, 0, eyes[0], p0), pad(id, 1, eyes[1], p1)],
-    face: { id: `plush-${id}` as ExpressionId, gaze: { yaw, pitch, roll }, split, eyes },
+    face: {
+      id: `plush-${id}` as ExpressionId,
+      gaze: {
+        yaw,
+        pitch,
+        roll,
+      },
+      split,
+      eyes,
+    },
   }
 }
 
-export const PLUSH_CHARACTERS: readonly PlushCharacter[] = [
+/** All preset characters with their default faces and asset filenames. */
+const PLUSH_CHARACTERS: readonly PlushCharacter[] = [
   createCharacter(
     'nexo',
     'squircle',
@@ -160,11 +202,18 @@ export const PLUSH_CHARACTERS: readonly PlushCharacter[] = [
   createCharacter('fred', 'hexagon', '#efb428', 21, [eyeConfig(0.46, 0.5), eyeConfig(0.48, 0.5)], 7, -3),
 ]
 
-export const PLUSH_CHARACTER_BY_ID = new Map(PLUSH_CHARACTERS.map((c) => [c.id, c]))
+/** Look up a plush character preset by ID. */
+const PLUSH_CHARACTER_BY_ID = new Map(PLUSH_CHARACTERS.map((c) => [c.id, c]))
 
-/** The generic eye uses the upright circular pad with the character offsets removed. */
+// The generic eye uses the upright circular pad with the character offsets removed.
 const FRED = PLUSH_CHARACTER_BY_ID.get('fred')!
-export const GENERIC_PAD: PlushPad = { ...FRED.pads[0], dx: 0, dy: 0 }
+const GENERIC_PAD: PlushPad = { ...FRED.pads[0], dx: 0, dy: 0 }
 
-export const shapeBody = (shape: PlushShapeId) => `shape-${shape}.webp`
-export const BALL = 'ball.webp'
+function shapeBody(shape: PlushShapeId) {
+  return `shape-${shape}.webp`
+}
+
+const BALL = 'ball.webp'
+
+export { PLUSH_SHAPES, PLUSH_STATES, PLUSH_CHARACTERS, PLUSH_CHARACTER_BY_ID, GENERIC_PAD, shapeBody, BALL }
+export type { PlushCharacterId, PlushShapeId, PlushState, PlushPad, PlushCharacter }

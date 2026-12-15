@@ -2,9 +2,11 @@ import { Fragment, memo, useLayoutEffect } from 'react'
 import type { RenderedEye } from '../core/engine.js'
 import type { BotLayerContext } from '../components/BloubBot.js'
 import { BODY_RADIUS } from '../core/geometry.js'
-import PlushBody, { type BodyChange } from './body.js'
+import { PlushBody } from './body.js'
+import type { BodyChange } from './body.js'
 import type { PlushPad } from './catalogue.js'
-import { padExtent, padPieces, type PadPiece } from './slices.js'
+import { padExtent, padPieces } from './slices.js'
+import type { PadPiece } from './slices.js'
 import {
   dotsVisibility,
   faceGrowth,
@@ -15,24 +17,13 @@ import {
   padFadeLevel,
   sleepZs,
   thinkingDots,
-  type DotsTrack,
-  type PadFade,
 } from './motion.js'
-import { FINAL_FRAME, transitionFrame, type PlushTransition, type TransitionFrame } from './transition.js'
+import type { DotsTrack, PadFade } from './motion.js'
+import { FINAL_FRAME, transitionFrame } from './transition.js'
+import type { PlushTransition, TransitionFrame } from './transition.js'
 import { equalContent } from '../utils/equal.js'
 
-const BALL_SIZE = 0.8
-
-const Z_STROKE = 0.24
-const r1 = (v: number) => Math.round(v * 10) / 10
-
-const SEAM = '#1c1a1d'
-const SEAM_SHADOW = 0.42
-const SEAM_STROKE = 0.2
-const PLUS = { mixBlendMode: 'plus-lighter' } as const
-const ISOLATE = { isolation: 'isolate' } as const
-
-export interface PlushLayerProps {
+interface PlushLayerProps {
   context: BotLayerContext
   onReady: (context: BotLayerContext) => void
   change: BodyChange
@@ -50,23 +41,59 @@ export interface PlushLayerProps {
   zs: DotsTrack
 }
 
-/** The body stays still while eyes, badges and dots follow the engine clock. */
-export default function PlushLayer(props: PlushLayerProps) {
+type EyeProps = {
+  id: string
+  eye: RenderedEye
+  pad: PlushPad
+  previous?: PlushPad
+  fade: number
+  sleep: number
+  scale: number
+  dx: number
+  dy: number
+  href: (file: string) => string
+}
+
+const BALL_SIZE = 0.8
+
+const Z_STROKE = 0.24
+
+function r1(v: number) {
+  return Math.round(v * 10) / 10
+}
+
+const SEAM = '#1c1a1d'
+const SEAM_SHADOW = 0.42
+const SEAM_STROKE = 0.2
+
+const PLUS = {
+  mixBlendMode: 'plus-lighter',
+} as const
+
+const ISOLATE = {
+  isolation: 'isolate',
+} as const
+
+// Only body transitions move the texture. Eyes, badges and dots follow the sampled frame.
+function PlushLayer(props: PlushLayerProps) {
   const { context, change, transition, onStep, onReady, pads, padFade, eyeScale = 1 } = props
   const frame = context.frame()
   const t = context.time()
   const clock = context.clock()
   const step = props.frozen ? FINAL_FRAME : transitionFrame(transition, clock - change.startTime)
   const { sx, sy, switched, finished } = step
+
   useLayoutEffect(() => {
     onReady(context)
   }, [context, onReady])
+
   useLayoutEffect(() => {
     onStep?.({ switched, finished })
   }, [switched, finished, onStep, change.startTime])
 
   const fade = padFade ? padFadeLevel(padFade, clock) : 1
   const sleep = dotsVisibility(props.zs, t)
+
   const recoil =
     eyeScale === 1
       ? null
@@ -76,10 +103,12 @@ export default function PlushLayer(props: PlushLayerProps) {
             const m = matrixOf(eye.matrix)
             m[4] = (m[4] ?? 0) + pad.dx * BODY_RADIUS
             m[5] = (m[5] ?? 0) + pad.dy * BODY_RADIUS
+
             return { m, w: eye.w, h: eye.h }
           }),
           eyeScale,
         )
+
   const notif = frame.notif
 
   return (
@@ -95,7 +124,7 @@ export default function PlushLayer(props: PlushLayerProps) {
         {frame.eyes.map((eye, i) => (
           <Eye
             key={i}
-            id={`${context.uid}-paupiere-${i}`}
+            id={`${context.uid}-eyelid-${i}`}
             eye={eye}
             pad={pads[i] ?? pads[0]}
             previous={padFade?.from?.[i] ?? padFade?.from?.[0]}
@@ -124,6 +153,7 @@ export default function PlushLayer(props: PlushLayerProps) {
         const h = (z.size * BODY_RADIUS) / 2
         const cx = z.x * BODY_RADIUS
         const cy = z.y * BODY_RADIUS
+
         return (
           <path
             key={i}
@@ -148,19 +178,6 @@ export default function PlushLayer(props: PlushLayerProps) {
       )}
     </g>
   )
-}
-
-type EyeProps = {
-  id: string
-  eye: RenderedEye
-  pad: PlushPad
-  previous?: PlushPad
-  fade: number
-  sleep: number
-  scale: number
-  dx: number
-  dy: number
-  href: (file: string) => string
 }
 
 const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, dy, href }: EyeProps) {
@@ -248,3 +265,6 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
     </Fragment>
   )
 }, equalContent)
+
+export { PlushLayer }
+export type { PlushLayerProps }

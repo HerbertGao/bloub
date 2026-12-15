@@ -4,10 +4,13 @@ import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions'
 import { radiusAtAngle } from './contour'
 import { SHAPE_BY_ID } from './shapes'
 
-const circle = () => SHAPE_BY_ID.get('circle')!.radii
+function circle() {
+  return SHAPE_BY_ID.get('circle')!.radii
+}
 
 function transitionFrame(matrix: string, w: number, h: number) {
   const [a, b, c, d, e, f] = /matrix\(([^)]+)\)/.exec(matrix)![1]!.split(',').map(Number) as number[]
+
   return {
     x: e!,
     y: f!,
@@ -28,7 +31,11 @@ describe('expression catalogue', () => {
     for (const e of EXPRESSIONS) {
       for (const eyeConfig of e.eyes) {
         const tilt = Math.abs(eyeConfig.tilt ?? 0)
-        if (tilt < 1) continue
+
+        if (tilt < 1) {
+          continue
+        }
+
         const ratio = eyeConfig.w / eyeConfig.h
         const threshold = tilt >= 20 ? [0.6, 1.7] : [0.8, 1.25]
         expect(
@@ -40,13 +47,15 @@ describe('expression catalogue', () => {
   })
 
   it('mirrors angry and sad eye angles in opposite directions', () => {
-    const angles = (id: string) => {
+    function angles(id: string) {
       const f = new BotEngine(100, 'idle', circle(), EXPRESSION_BY_ID.get(id)!).sample(1)
       const e = EXPRESSION_BY_ID.get(id)!
+
       return f.eyes.map(
         (eyeConfig, i) => transitionFrame(eyeConfig.matrix, e.eyes[i]!.w, e.eyes[i]!.h).axis,
       )
     }
+
     const angry = angles('angry')
     const sad = angles('sad')
 
@@ -60,6 +69,7 @@ describe('expression catalogue', () => {
     for (const e of EXPRESSIONS) {
       const f = new BotEngine(100, 'idle', circle(), e).sample(1)
       expect(f.eyes, e.id).toHaveLength(2)
+
       for (let i = 0; i < 2; i++) {
         const r = transitionFrame(f.eyes[i]!.matrix, e.eyes[i]!.w, e.eyes[i]!.h)
 
@@ -76,9 +86,11 @@ describe('expression changes', () => {
     const start = EXPRESSION_BY_ID.get('neutral')!
     const towards = EXPRESSION_BY_ID.get('scared')!
     const heights = [0, 0.25, 0.5, 0.75, 1].map((t) => blendExpression(start, towards, t).eyes[0]!.h)
+
     for (let i = 1; i < heights.length; i++) {
       expect(heights[i]!).toBeGreaterThan(heights[i - 1]!)
     }
+
     expect(heights[0]!).toBeCloseTo(start.eyes[0]!.h, 5)
     expect(heights[4]!).toBeCloseTo(towards.eyes[0]!.h, 5)
   })

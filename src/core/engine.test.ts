@@ -4,15 +4,21 @@ import { radiusAtAngle } from './contour'
 import { EXPRESSION_BY_ID } from './expressions'
 import { REST_GAZE } from './face'
 import { SHAPE_BY_ID } from './shapes'
-import { SEQUENCE, STATES, type StateId } from './states'
+import { SEQUENCE, STATES } from './states'
+import type { StateId } from './states'
 
 function anchors(d: string): Array<[number, number]> {
   const out: Array<[number, number]> = []
   const head = /^M(-?[\d.]+) (-?[\d.]+)/.exec(d)
-  if (head) out.push([+head[1]!, +head[2]!])
+
+  if (head) {
+    out.push([+head[1]!, +head[2]!])
+  }
+
   for (const seg of d.matchAll(/C[-\d. ]+? (-?[\d.]+) (-?[\d.]+)(?=C|Z)/g)) {
     out.push([+seg[1]!, +seg[2]!])
   }
+
   return out
 }
 
@@ -20,6 +26,7 @@ function footprint(d: string) {
   const pts = anchors(d)
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
+
   return {
     w: (Math.max(...xs) - Math.min(...xs)) / 100,
     h: (Math.max(...ys) - Math.min(...ys)) / 100,
@@ -100,6 +107,7 @@ describe('engine', () => {
     for (let i = 1; i < widths.length; i++) {
       expect(widths[i]!).toBeLessThan(widths[i - 1]!)
     }
+
     expect(widths[0]!).toBeCloseTo(2, 1)
     expect(footprint(e.sample(2).bodyPath).w).toBeCloseTo(1.65, 1)
   })
@@ -107,8 +115,10 @@ describe('engine', () => {
   it('keeps the body inside the viewBox', () => {
     for (const s of STATES) {
       const e = new BotEngine(100, s.id)
+
       for (const t of [0.2, 0.9, 1.8, 3]) {
         const pts = anchors(e.sample(t).bodyPath)
+
         for (const [x, y] of pts) {
           expect(Math.abs(x)).toBeLessThan(158)
           expect(Math.abs(y)).toBeLessThan(158)
@@ -119,8 +129,13 @@ describe('engine', () => {
 })
 
 describe('custom shapes', () => {
-  const radii = (id: string) => SHAPE_BY_ID.get(id)!.radii
-  const height = (e: BotEngine, t: number) => footprint(e.sample(t).bodyPath).h
+  function radii(id: string) {
+    return SHAPE_BY_ID.get(id)!.radii
+  }
+
+  function height(e: BotEngine, t: number) {
+    return footprint(e.sample(t).bodyPath).h
+  }
 
   it('replace the resting silhouette', () => {
     const round = new BotEngine(100, 'idle')
@@ -147,6 +162,7 @@ describe('custom shapes', () => {
     for (let i = 1; i < steps.length; i++) {
       expect(steps[i]!).toBeLessThan(steps[i - 1]!)
     }
+
     expect(steps[0]!).toBeLessThan(2)
     expect(steps[steps.length - 1]!).toBeGreaterThan(1.24)
 
@@ -166,6 +182,7 @@ describe('custom shapes', () => {
     for (const id of ['cloud', 'capsule', 'droplet', 'triangle', 'squircle'] as const) {
       const f = new BotEngine(100, 'idle', radii(id)).sample(1)
       expect(f.eyes).toHaveLength(2)
+
       for (const eye of f.eyes) {
         const parts = /matrix\(([^)]+)\)/.exec(eye.matrix)![1]!.split(',').map(Number)
         const ex = parts[4]!
@@ -182,11 +199,13 @@ describe('states', () => {
   it('includes all 14 reference states in the default sequence', () => {
     expect(SEQUENCE).toHaveLength(14)
     expect(new Set(SEQUENCE).size).toBe(14)
-    for (const id of SEQUENCE)
+
+    for (const id of SEQUENCE) {
       expect(
         STATES.some((s) => s.id === id),
         id,
       ).toBe(true)
+    }
   })
 
   it('keeps interface transitions separate', () => {
@@ -197,8 +216,14 @@ describe('states', () => {
   it('only draws eyes in states with faces', () => {
     const customized: StateId[] = ['idle', 'wink', 'wide', 'notify', 'egg', 'hexagon']
     const baseline: StateId[] = ['thinking', 'alert', 'exclaim', 'sleep']
-    for (const id of customized) expect(new BotEngine(100, id).sample(0.9).eyes.length).toBe(2)
-    for (const id of baseline) expect(new BotEngine(100, id).sample(0.9).eyes.length).toBe(0)
+
+    for (const id of customized) {
+      expect(new BotEngine(100, id).sample(0.9).eyes.length).toBe(2)
+    }
+
+    for (const id of baseline) {
+      expect(new BotEngine(100, id).sample(0.9).eyes.length).toBe(0)
+    }
   })
 
   it('cuts a notch around the notification badge', () => {
@@ -220,22 +245,30 @@ describe('states', () => {
 
   it('spirals burst particles towards the centre', () => {
     const e = new BotEngine(100, 'burst')
-    const radius = (t: number) => {
+
+    function radius(t: number) {
       const d = e.sample(t).dots[0]
+
       return d ? Math.hypot(d.x, d.y) : 0
     }
+
     expect(radius(0.15)).toBeGreaterThan(radius(0.45))
     expect(radius(0.45)).toBeGreaterThan(0)
   })
 })
 
 describe('pointer tracking', () => {
-  const eyeX = (e: BotEngine, t: number) =>
-    +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
+  function eyeX(e: BotEngine, t: number) {
+    return +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
+  }
 
   function amplitude(e: BotEngine, from: number, to: number) {
     const xs: number[] = []
-    for (let t = from; t <= to; t += 0.1) xs.push(eyeX(e, t))
+
+    for (let t = from; t <= to; t += 0.1) {
+      xs.push(eyeX(e, t))
+    }
+
     return Math.max(...xs) - Math.min(...xs)
   }
 
@@ -249,16 +282,49 @@ describe('pointer tracking', () => {
   it('reaches an absolute yaw', () => {
     const right = new BotEngine(100, 'idle')
     const left = new BotEngine(100, 'idle')
-    right.setLook({ yaw: 45, pitch: 0, mix: 1, spin: 0, wander: 0 }, 0)
-    left.setLook({ yaw: -45, pitch: 0, mix: 1, spin: 0, wander: 0 }, 0)
+    right.setLook(
+      {
+        yaw: 45,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
+    left.setLook(
+      {
+        yaw: -45,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
     const t = 1 + BotEngine.LOOK_MORPH
     expect(eyeX(right, t)).toBeGreaterThan(eyeX(left, t) + 40)
   })
 
   it('replaces the yaw of the pose', () => {
     const model = EXPRESSION_BY_ID.get('neutral')!
-    const leftFacing = { ...model, gaze: { ...model.gaze, yaw: -30 } }
-    const rightFacing = { ...model, gaze: { ...model.gaze, yaw: 60 } }
+
+    const leftFacing = {
+      ...model,
+      gaze: {
+        ...model.gaze,
+        yaw: -30,
+      },
+    }
+
+    const rightFacing = {
+      ...model,
+      gaze: {
+        ...model.gaze,
+        yaw: 60,
+      },
+    }
+
     const circle = SHAPE_BY_ID.get('circle')!.radii
 
     const a = new BotEngine(100, 'idle', circle, leftFacing)
@@ -266,8 +332,26 @@ describe('pointer tracking', () => {
 
     expect(Math.abs(eyeX(a, 1) - eyeX(b, 1))).toBeGreaterThan(40)
 
-    a.setLook({ yaw: -26, pitch: 0, mix: 1, spin: 0, wander: 0 }, 1)
-    b.setLook({ yaw: -26, pitch: 0, mix: 1, spin: 0, wander: 0 }, 1)
+    a.setLook(
+      {
+        yaw: -26,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      1,
+    )
+    b.setLook(
+      {
+        yaw: -26,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      1,
+    )
 
     const t = 1 + BotEngine.LOOK_MORPH
     expect(eyeX(a, t)).toBeCloseTo(eyeX(b, t), 5)
@@ -276,14 +360,41 @@ describe('pointer tracking', () => {
   it('finishes a spin on target', () => {
     const direct = new BotEngine(100, 'idle')
     const running = new BotEngine(100, 'idle')
-    direct.setLook({ yaw: -26, pitch: 0, mix: 1, spin: 0, wander: 0 }, 0)
-    running.setLook({ yaw: -26, pitch: 0, mix: 1, spin: 360, wander: 0 }, 0)
+    direct.setLook(
+      {
+        yaw: -26,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
+    running.setLook(
+      {
+        yaw: -26,
+        pitch: 0,
+        mix: 1,
+        spin: 360,
+        wander: 0,
+      },
+      0,
+    )
     const t = 1 + BotEngine.LOOK_MORPH
 
     expect(running.sample(t).eyes[0]!.matrix).toBe(direct.sample(t).eyes[0]!.matrix)
 
     const mi = new BotEngine(100, 'idle')
-    mi.setLook({ yaw: -26, pitch: 0, mix: 1, spin: 180, wander: 0 }, 0)
+    mi.setLook(
+      {
+        yaw: -26,
+        pitch: 0,
+        mix: 1,
+        spin: 180,
+        wander: 0,
+      },
+      0,
+    )
     expect(mi.sample(t).eyes).toHaveLength(0)
   })
 
@@ -291,7 +402,16 @@ describe('pointer tracking', () => {
     for (const yaw of [-42, -26, -10]) {
       for (const pitch of [-3, 10, 23]) {
         const e = new BotEngine(100, 'idle')
-        e.setLook({ yaw, pitch, mix: 1, spin: 0, wander: 0 }, 0)
+        e.setLook(
+          {
+            yaw,
+            pitch,
+            mix: 1,
+            spin: 0,
+            wander: 0,
+          },
+          0,
+        )
         expect(e.sample(1).eyes, `yaw ${yaw} pitch ${pitch}`).toHaveLength(2)
       }
     }
@@ -300,7 +420,16 @@ describe('pointer tracking', () => {
   it('suppresses wander while tracking the pointer', () => {
     const uncapped = new BotEngine(100, 'idle')
     const held = new BotEngine(100, 'idle')
-    held.setLook({ yaw: REST_GAZE.yaw, pitch: 0, mix: 1, spin: 0, wander: 0 }, 0)
+    held.setLook(
+      {
+        yaw: REST_GAZE.yaw,
+        pitch: 0,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
 
     expect(amplitude(held, 1, 8)).toBeLessThan(2)
     expect(amplitude(uncapped, 1, 8)).toBeGreaterThan(5 * amplitude(held, 1, 8))
@@ -309,7 +438,16 @@ describe('pointer tracking', () => {
   it('restores the original gaze on release', () => {
     const plain = new BotEngine(100, 'idle')
     const e = new BotEngine(100, 'idle')
-    e.setLook({ yaw: -20, pitch: -10, mix: 1, spin: 0, wander: 0 }, 0)
+    e.setLook(
+      {
+        yaw: -20,
+        pitch: -10,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
     e.sample(1)
     e.setLook(null, 1)
 
@@ -320,7 +458,16 @@ describe('pointer tracking', () => {
 
   it('samples the tracking transition deterministically', () => {
     const e = new BotEngine(100, 'idle')
-    e.setLook({ yaw: -18, pitch: -8, mix: 1, spin: 0, wander: 0 }, 1)
+    e.setLook(
+      {
+        yaw: -18,
+        pitch: -8,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      1,
+    )
     const midpoint = e.sample(1.1).eyes[0]!.matrix
 
     e.sample(3)
@@ -337,28 +484,70 @@ describe('gaze robustness', () => {
   it('rejects nonfinite targets', () => {
     const valid = new BotEngine(100, 'idle')
     const e = new BotEngine(100, 'idle')
-    e.setLook({ yaw: NaN, pitch: 10, mix: 1, spin: 0, wander: 0 }, 0)
+    e.setLook(
+      {
+        yaw: NaN,
+        pitch: 10,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
     expect(e.sample(1).eyes[0]!.matrix).toBe(valid.sample(1).eyes[0]!.matrix)
 
-    e.setLook({ yaw: -26, pitch: 10, mix: 1, spin: 0, wander: 0 }, 1)
+    e.setLook(
+      {
+        yaw: -26,
+        pitch: 10,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      1,
+    )
     expect(e.sample(1 + BotEngine.LOOK_MORPH).eyes[0]!.matrix).not.toBe(
       valid.sample(1 + BotEngine.LOOK_MORPH).eyes[0]!.matrix,
     )
   })
 
   it('retains subtle motion without pointer input', () => {
-    const eyeX = (e: BotEngine, t: number) =>
-      +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
-    const amplitude = (e: BotEngine) => {
+    function eyeX(e: BotEngine, t: number) {
+      return +/matrix\([^,]+,[^,]+,[^,]+,[^,]+,(-?[\d.]+)/.exec(e.sample(t).eyes[0]!.matrix)![1]!
+    }
+
+    function amplitude(e: BotEngine) {
       const xs: number[] = []
-      for (let t = 1; t <= 8; t += 0.1) xs.push(eyeX(e, t))
+
+      for (let t = 1; t <= 8; t += 0.1) {
+        xs.push(eyeX(e, t))
+      }
+
       return Math.max(...xs) - Math.min(...xs)
     }
 
     const withoutPointer = new BotEngine(100, 'idle')
-    withoutPointer.setLook({ yaw: -26, pitch: 10, mix: 1, spin: 0, wander: 1 }, 0)
+    withoutPointer.setLook(
+      {
+        yaw: -26,
+        pitch: 10,
+        mix: 1,
+        spin: 0,
+        wander: 1,
+      },
+      0,
+    )
     const withPointer = new BotEngine(100, 'idle')
-    withPointer.setLook({ yaw: -26, pitch: 10, mix: 1, spin: 0, wander: 0 }, 0)
+    withPointer.setLook(
+      {
+        yaw: -26,
+        pitch: 10,
+        mix: 1,
+        spin: 0,
+        wander: 0,
+      },
+      0,
+    )
 
     expect(eyeX(withoutPointer, 1)).toBeLessThan(0)
     expect(eyeX(withPointer, 1)).toBeLessThan(0)
@@ -405,26 +594,36 @@ describe('interrupted transitions', () => {
     const e = new BotEngine(100, 'idle')
     const distances: Array<{ t: number; d: number[] }> = []
     let i = 0
+
     for (let t = 0; t <= at + 4 * FRAME; t += FRAME) {
       while (i < changes.length && changes[i]![1] <= t + 1e-9) {
         e.setState(changes[i]![0], changes[i]![1])
         i++
       }
+
       distances.push({
         t,
         d: e.sample(t).eyes.map((y) => {
           const n = y.matrix.match(/-?\d+\.?\d*/g)!.map(Number)
+
           return Math.hypot(n[4]!, n[5]!)
         }),
       })
     }
+
     let maxChange = 0
+
     for (let k = 1; k < distances.length; k++) {
       const a = distances[k - 1]!
       const b = distances[k]!
-      if (a.d.length !== b.d.length || b.t <= at || b.t > at + 2.5 * FRAME) continue
+
+      if (a.d.length !== b.d.length || b.t <= at || b.t > at + 2.5 * FRAME) {
+        continue
+      }
+
       maxChange = Math.max(maxChange, ...a.d.map((v, j) => Math.abs(v - b.d[j]!)))
     }
+
     return maxChange
   }
 
@@ -459,6 +658,7 @@ describe('interrupted transitions', () => {
       ['orbit', 0.65],
       ['notify', 0.7],
     ]
+
     for (const [, at] of series.slice(1)) {
       expect(jumpAfter(series, at), `change at ${at}s`).toBeLessThan(NORMAL)
     }
@@ -466,20 +666,26 @@ describe('interrupted transitions', () => {
 
   it('freezes the eye offset of the custom shape', () => {
     const EPS = 1e-4
-    const centers = (e: BotEngine, t: number) =>
-      e.sample(t).eyes.flatMap((y) => {
+
+    function centers(e: BotEngine, t: number) {
+      return e.sample(t).eyes.flatMap((y) => {
         const n = y.matrix.match(/-?\d+\.?\d*(e-?\d+)?/g)!.map(Number)
+
         return [n[4]!, n[5]!]
       })
+    }
+
     const sequences: StateId[][] = [
       ['notify', 'idle', 'notify'],
       ['wide', 'wink', 'idle'],
       ['wink', 'wide', 'notify'],
     ]
+
     for (const shape of SHAPE_BY_ID.values()) {
       for (const series of sequences) {
         const e = new BotEngine(100, 'idle', shape.radii, EXPRESSION_BY_ID.get('neutral')!)
         let t = 1
+
         for (const id of series) {
           const before = centers(e, t - EPS)
           e.setState(id, t)
@@ -498,14 +704,17 @@ describe('interrupted transitions', () => {
       ['wink', 2],
       ['alert', 3],
     ]
+
     const withHistory = new BotEngine(100, 'idle')
     let i = 0
     const images: string[] = []
+
     for (let t = 0; t < 4; t += FRAME) {
       while (i < series.length && series[i]![1] <= t + 1e-9) {
         withHistory.setState(series[i]![0], series[i]![1])
         i++
       }
+
       images.push(withHistory.sample(t).bodyPath)
     }
 
@@ -516,20 +725,31 @@ describe('interrupted transitions', () => {
 
 describe('interrupted expression changes', () => {
   const EPS = 1e-4
-  const centers = (e: BotEngine, t: number) =>
-    e.sample(t).eyes.flatMap((y) => {
+
+  function centers(e: BotEngine, t: number) {
+    return e.sample(t).eyes.flatMap((y) => {
       const n = y.matrix.match(/-?\d+\.?\d*(e-?\d+)?/g)!.map(Number)
+
       return [n[4]!, n[5]!, y.w, y.h]
     })
-  const gap = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))
+  }
+
+  function gap(a: number[], b: number[]) {
+    return Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))
+  }
+
   const ids = ['neutral', 'happy', 'sad', 'surprised', 'angry', 'sleepy'] as const
-  const expr = (id: string) => EXPRESSION_BY_ID.get(id)!
+
+  function expr(id: string) {
+    return EXPRESSION_BY_ID.get(id)!
+  }
 
   it('stay continuous across all shapes and sample times', () => {
     for (const shape of SHAPE_BY_ID.values()) {
       for (const [i, a] of ids.entries()) {
         const b = ids[(i + 1) % ids.length]!
         const c = ids[(i + 2) % ids.length]!
+
         for (const delay of [0.02, 0.08, 0.2, 0.4]) {
           const e = new BotEngine(100, 'idle', shape.radii, expr(a))
           e.setExpression(expr(b), 1)
@@ -547,6 +767,7 @@ describe('interrupted expression changes', () => {
   it('handle repeated interruptions', () => {
     const e = new BotEngine(100, 'idle', SHAPE_BY_ID.get('capsule')!.radii, expr('neutral'))
     let t = 1
+
     for (const id of [...ids, ...ids]) {
       const before = centers(e, t - EPS)
       e.setExpression(expr(id), t)
@@ -562,6 +783,7 @@ describe('interrupted expression changes', () => {
     withHistory.setExpression(expr('sad'), 1.5)
     const withoutHistory = new BotEngine(100, 'idle', radii, expr('happy'))
     withoutHistory.setExpression(expr('sad'), 1.5)
+
     for (let t = 1.5; t < 2.5; t += 1 / 60) {
       expect(withHistory.sample(t)).toEqual(withoutHistory.sample(t))
     }
@@ -571,7 +793,11 @@ describe('interrupted expression changes', () => {
     const e = new BotEngine(100, 'idle', SHAPE_BY_ID.get('circle')!.radii, EXPRESSION_BY_ID.get('neutral')!)
 
     let t = 20
-    while (!e.quiet(t)) t += 0.01
+
+    while (!e.quiet(t)) {
+      t += 0.01
+    }
+
     const before = e.sample(t)
     expect(e.quiet(t)).toBe(true)
     expect(e.sample(t)).toEqual(before)
@@ -588,10 +814,15 @@ describe('interrupted expression changes', () => {
 
     let quietCount = 0
     let blinking = 0
+
     for (let u = t + Math.max(stateId.morph, BotEngine.SHAPE_MORPH) + 0.01; u < t + 40; u += 0.01) {
-      if (e.quiet(u)) quietCount++
-      else blinking++
+      if (e.quiet(u)) {
+        quietCount++
+      } else {
+        blinking++
+      }
     }
+
     expect(quietCount).toBeGreaterThan(0)
     expect(blinking).toBeGreaterThan(0)
   })

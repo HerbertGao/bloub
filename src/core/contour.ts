@@ -1,18 +1,25 @@
 import { TAU, lerp, r2 } from './math.js'
-import { PROFILES, PROFILE_SAMPLES, type ProfileName } from './profiles.js'
+import { PROFILES, PROFILE_SAMPLES } from './profiles.js'
+import type { ProfileName } from './profiles.js'
 
-export interface Point {
+interface Point {
   x: number
   y: number
 }
 
-/** Matching samples at equal angles let all shapes morph by interpolating their radii. */
-export interface Silhouette {
+/** Radial body outline with a transform. Equal angular spacing lets shapes blend sample by sample. */
+interface Silhouette {
+  /** Distances from the center in body units, clockwise from the positive x-axis. */
   radii: number[]
+  /** Rotation in radians. */
   rot: number
+  /** Horizontal center in body units. */
   cx: number
+  /** Vertical center in body units. */
   cy: number
+  /** Horizontal scale factor. */
   sx: number
+  /** Vertical scale factor. */
   sy: number
 }
 
@@ -20,7 +27,7 @@ const ANGLES = Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i / PROFILE_SA
 const COS = ANGLES.map(Math.cos)
 const SIN = ANGLES.map(Math.sin)
 
-export function silhouette(name: ProfileName, pose: Partial<Silhouette> = {}): Silhouette {
+function silhouette(name: ProfileName, pose: Partial<Silhouette> = {}): Silhouette {
   return {
     radii: [...PROFILES[name]],
     rot: 0,
@@ -32,7 +39,7 @@ export function silhouette(name: ProfileName, pose: Partial<Silhouette> = {}): S
   }
 }
 
-export function circle(radius: number, pose: Partial<Silhouette> = {}): Silhouette {
+function circle(radius: number, pose: Partial<Silhouette> = {}): Silhouette {
   return {
     radii: Array.from({ length: PROFILE_SAMPLES }, () => radius),
     rot: 0,
@@ -44,27 +51,44 @@ export function circle(radius: number, pose: Partial<Silhouette> = {}): Silhouet
   }
 }
 
-/** Rotate along the shortest arc and reuse the output buffer when provided. */
-export function blend(a: Silhouette, b: Silhouette, t: number, out?: Silhouette): Silhouette {
-  const dst = out ?? { radii: [] as number[], rot: 0, cx: 0, cy: 0, sx: 1, sy: 1 }
+// Rotate along the shortest arc and reuse the output buffer when provided.
+function blend(a: Silhouette, b: Silhouette, t: number, out?: Silhouette): Silhouette {
+  const dst = out ?? {
+    radii: [] as number[],
+    rot: 0,
+    cx: 0,
+    cy: 0,
+    sx: 1,
+    sy: 1,
+  }
+
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
     dst.radii[i] = lerp(a.radii[i] ?? 1, b.radii[i] ?? 1, t)
   }
 
   let dRot = b.rot - a.rot
-  while (dRot > Math.PI) dRot -= TAU
-  while (dRot < -Math.PI) dRot += TAU
+
+  while (dRot > Math.PI) {
+    dRot -= TAU
+  }
+
+  while (dRot < -Math.PI) {
+    dRot += TAU
+  }
+
   dst.rot = a.rot + dRot * t
   dst.cx = lerp(a.cx, b.cx, t)
   dst.cy = lerp(a.cy, b.cy, t)
   dst.sx = lerp(a.sx, b.sx, t)
   dst.sy = lerp(a.sy, b.sy, t)
+
   return dst
 }
 
-export function toPoints(s: Silhouette, scale: number, out: Point[] = []): Point[] {
+function toPoints(s: Silhouette, scale: number, out: Point[] = []): Point[] {
   const cr = Math.cos(s.rot)
   const sr = Math.sin(s.rot)
+
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
     const r = s.radii[i] ?? 1
     const x = r * (COS[i] ?? 0)
@@ -77,15 +101,22 @@ export function toPoints(s: Silhouette, scale: number, out: Point[] = []): Point
     p.y = (ry * s.sy + s.cy) * scale
     out[i] = p
   }
+
   out.length = PROFILE_SAMPLES
+
   return out
 }
 
-export function closedPath(pts: Point[], tension = 1 / 6): string {
+function closedPath(pts: Point[], tension = 1 / 6): string {
   const n = pts.length
-  if (n < 3) return ''
+
+  if (n < 3) {
+    return ''
+  }
+
   const first = pts[0]!
   let d = `M${r2(first.x)} ${r2(first.y)}`
+
   for (let i = 0; i < n; i++) {
     const p0 = pts[(i - 1 + n) % n]!
     const p1 = pts[i]!
@@ -97,35 +128,47 @@ export function closedPath(pts: Point[], tension = 1 / 6): string {
     const c2y = p2.y - (p3.y - p1.y) * tension
     d += `C${r2(c1x)} ${r2(c1y)} ${r2(c2x)} ${r2(c2y)} ${r2(p2.x)} ${r2(p2.y)}`
   }
+
   return `${d}Z`
 }
 
-export function profileFromPolygon(poly: Point[], cx: number, cy: number): number[] {
+function profileFromPolygon(poly: Point[], cx: number, cy: number): number[] {
   const radii = Array.from({ length: PROFILE_SAMPLES }, () => 0)
   const n = poly.length
+
   for (let k = 0; k < PROFILE_SAMPLES; k++) {
     const dx = COS[k] ?? 0
     const dy = SIN[k] ?? 0
     let best = 0
+
     for (let i = 0; i < n; i++) {
       const a = poly[i]!
       const b = poly[(i + 1) % n]!
       const ex = b.x - a.x
       const ey = b.y - a.y
       const den = dx * ey - dy * ex
-      if (Math.abs(den) < 1e-9) continue
+
+      if (Math.abs(den) < 1e-9) {
+        continue
+      }
+
       const px = a.x - cx
       const py = a.y - cy
       const t = (px * ey - py * ex) / den
       const u = (px * dy - py * dx) / den
-      if (t > best && u >= 0 && u <= 1) best = t
+
+      if (t > best && u >= 0 && u <= 1) {
+        best = t
+      }
     }
+
     radii[k] = best
   }
+
   return radii
 }
 
-export function hullOfCircles(
+function hullOfCircles(
   x1: number,
   y1: number,
   r1: number,
@@ -151,52 +194,68 @@ export function hullOfCircles(
     const a = base - spread + (2 * spread * i) / (steps / 2)
     pts.push({ x: x2 + Math.cos(a) * r2v, y: y2 + Math.sin(a) * r2v })
   }
+
   return pts
 }
 
-export function radiusAtAngle(radii: number[], angle: number): number {
+function radiusAtAngle(radii: number[], angle: number): number {
   const n = radii.length
   const t = ((((angle / TAU) % 1) + 1) % 1) * n
   const i = Math.floor(t)
+
   return lerp(radii[i % n] ?? 1, radii[(i + 1) % n] ?? 1, t - i)
 }
 
-export function superellipseProfile(n: number, sx = 1, sy = 1): number[] {
+function superellipseProfile(n: number, sx = 1, sy = 1): number[] {
   return ANGLES.map((_, i) => {
     const c = Math.abs((COS[i] ?? 0) / sx) ** n
     const s = Math.abs((SIN[i] ?? 0) / sy) ** n
+
     return (c + s) ** (-1 / n)
   })
 }
 
-export function unionOfCirclesProfile(circles: Array<{ x: number; y: number; r: number }>): number[] {
+function unionOfCirclesProfile(circles: Array<{ x: number; y: number; r: number }>): number[] {
   const out = Array.from({ length: PROFILE_SAMPLES }, () => 0)
+
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
     const dx = COS[i] ?? 0
     const dy = SIN[i] ?? 0
     let best = 0
+
     for (const c of circles) {
       const b = dx * c.x + dy * c.y
       const disc = b * b - (c.x * c.x + c.y * c.y - c.r * c.r)
-      if (disc < 0) continue
+
+      if (disc < 0) {
+        continue
+      }
+
       const t = b + Math.sqrt(disc)
-      if (t > best) best = t
+
+      if (t > best) {
+        best = t
+      }
     }
+
     out[i] = best
   }
+
   return out
 }
 
 function roundedPolygon(verts: Point[], rc: number, arcSteps = 10): Point[] {
   const n = verts.length
   const out: Point[] = []
-  const normal = (a: Point, b: Point) => {
+
+  function normal(a: Point, b: Point) {
     const dx = b.x - a.x
     const dy = b.y - a.y
     const len = Math.hypot(dx, dy) || 1
 
     return Math.atan2(-dx / len, dy / len)
   }
+
   for (let i = 0; i < n; i++) {
     const prev = verts[(i - 1 + n) % n]!
     const cur = verts[i]!
@@ -204,44 +263,56 @@ function roundedPolygon(verts: Point[], rc: number, arcSteps = 10): Point[] {
     const a0 = normal(prev, cur)
     const a1 = normal(cur, next)
     let d = a1 - a0
-    while (d > Math.PI) d -= TAU
-    while (d < -Math.PI) d += TAU
+
+    while (d > Math.PI) {
+      d -= TAU
+    }
+
+    while (d < -Math.PI) {
+      d += TAU
+    }
+
     for (let k = 0; k <= arcSteps; k++) {
       const a = a0 + (d * k) / arcSteps
       out.push({ x: cur.x + Math.cos(a) * rc, y: cur.y + Math.sin(a) * rc })
     }
   }
+
   return out
 }
 
-export function regularPolygonProfile(
-  sides: number,
-  radius: number,
-  rc: number,
-  rotationDeg = 0,
-): number[] {
+function regularPolygonProfile(sides: number, radius: number, rc: number, rotationDeg = 0): number[] {
   const rot = (rotationDeg * Math.PI) / 180
+
   const verts = Array.from({ length: sides }, (_, i) => {
     const a = rot + (i / sides) * TAU
+
     return { x: Math.cos(a) * (radius - rc), y: Math.sin(a) * (radius - rc) }
   })
+
   return profileFromPolygon(roundedPolygon(verts, rc), 0, 0)
 }
 
-export function polyPath(pts: Point[], scale = 1): string {
-  if (pts.length < 3) return ''
+function polyPath(pts: Point[], scale = 1): string {
+  if (pts.length < 3) {
+    return ''
+  }
+
   let d = ''
+
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i]!
     d += `${i === 0 ? 'M' : 'L'}${r2(p.x * scale)} ${r2(p.y * scale)}`
   }
+
   return `${d}Z`
 }
 
-export function capsulePath(w: number, h: number): string {
+function capsulePath(w: number, h: number): string {
   const hw = Math.max(w, 0.01) / 2
   const hh = Math.max(h, 0.01) / 2
   const r = Math.min(hw, hh)
+
   return (
     `M${r2(-hw)} ${r2(-hh + r)}` +
     `A${r2(r)} ${r2(r)} 0 0 1 ${r2(-hw + r)} ${r2(-hh)}` +
@@ -253,3 +324,20 @@ export function capsulePath(w: number, h: number): string {
     `A${r2(r)} ${r2(r)} 0 0 1 ${r2(-hw)} ${r2(hh - r)}Z`
   )
 }
+
+export {
+  silhouette,
+  circle,
+  blend,
+  toPoints,
+  closedPath,
+  profileFromPolygon,
+  hullOfCircles,
+  radiusAtAngle,
+  superellipseProfile,
+  unionOfCirclesProfile,
+  regularPolygonProfile,
+  polyPath,
+  capsulePath,
+}
+export type { Point, Silhouette }
