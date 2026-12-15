@@ -64,9 +64,10 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
 
 // Allow for breathing, rounding and the curvature between consecutive samples.
 const PADDING = 0.035
+const WIDE_PADDING = 0.12
 const ARC_STEPS = 16
 
-function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
+function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil'], shift: Point) {
   const poses = projectEyes(face, sil, 1)
 
   for (const [i, e] of poses.entries()) {
@@ -78,6 +79,8 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
     const r = Math.min(w, h) / 2
     const dx = w / 2 - r
     const dy = h / 2 - r
+    const cx = e.x + shift.x
+    const cy = e.y + shift.y
 
     for (let j = 0; j < ARC_STEPS; j++) {
       const t = (TAU * (j + 0.5)) / ARC_STEPS
@@ -85,14 +88,14 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil']) {
       const v = Math.sin(t)
       const x = r * u + Math.sign(u) * dx
       const y = r * v + Math.sign(v) * dy
-      out.push({ x: e.x + e.a * x + e.c * y, y: e.y + e.b * x + e.d * y })
+      out.push({ x: cx + e.a * x + e.c * y, y: cy + e.b * x + e.d * y })
     }
   }
 }
 
 // Push the whole face in from each protruding point, across all sampled directions.
 // Compute once per shape and face so the correction stays fixed during gaze drift.
-function solveOffsets(radii: readonly number[], points: Point[]): Point {
+function solveOffsets(radii: readonly number[], points: Point[], padding: number): Point {
   let x = 0
   let y = 0
 
@@ -103,7 +106,7 @@ function solveOffsets(radii: readonly number[], points: Point[]): Point {
       const px = point.x + x
       const py = point.y + y
       const d = Math.hypot(px, py)
-      const limit = Math.max(0, radiusAtAngle(radii, Math.atan2(py, px)) - PADDING)
+      const limit = Math.max(0, radiusAtAngle(radii, Math.atan2(py, px)) - padding)
 
       if (d > limit + 1e-5) {
         const excess = (d - limit) / d
@@ -128,11 +131,21 @@ const presets = new Map(
   [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
 )
 
+// The tall eyes in the wide state cannot fit the full gaze range with one fixed translation.
+// Reduce center travel by 1% of the radius per degree, preserving projection and size.
+function wideOffset(base: Point, direction: Direction, yaw: number, pitch: number): Point {
+  return {
+    x: base.x - clamp(yaw - direction * TURN, -YAW_MAX, YAW_MAX) * 0.01,
+    y: base.y + clamp(pitch - PITCH, -PITCH_MAX, PITCH_MAX) * 0.01,
+  }
+}
+
 function computeOffset(
   face: FaceGeometry,
   radii: readonly number[],
   pose: Pose,
   direction: Direction,
+  wide: boolean,
 ): Point {
   const points: Point[] = []
   const sil = { ...pose.sil, radii }
@@ -144,11 +157,12 @@ function computeOffset(
 
   for (const yaw of [center - dx, center, center + dx]) {
     for (const pitch of [height - dy, height, height + dy]) {
-      sampleEyes(points, { ...face, gaze: { yaw, pitch, roll } }, sil)
+      const shift = wide ? wideOffset(ZERO_OFFSET, direction, yaw, pitch) : ZERO_OFFSET
+      sampleEyes(points, { ...face, gaze: { yaw, pitch, roll } }, sil, shift)
     }
   }
 
-  return solveOffsets(radii, points)
+  return solveOffsets(radii, points, wide ? WIDE_PADDING : PADDING)
 }
 
 function blendPoint(a: Point, b: Point, t: number): Point {
@@ -178,7 +192,12 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
     byFace.set(face, cache)
   }
 
-  const fit = (direction: Direction) => (cache[direction] ??= computeOffset(face, radii, pose, direction))
+  const fit = (direction: Direction) => {
+    const wide = state === 'wide' && direction !== 0
+    const offset = (cache[direction] ??= computeOffset(face, radii, pose, direction, wide))
+
+    return wide ? wideOffset(offset, direction, look.yaw, look.pitch) : offset
+  }
 
   if (look.mix === 0) {
     return fit(0)
