@@ -44,14 +44,15 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "pnpm run typecheck && pnpm run build:playground && pnpm run build:package",
-    "build:package": "vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
+    "build:package": "node tools/assets.mjs --check && vite build --config vite.lib.config.ts && vite build --config vite.lib.ssr.config.ts && tsc -p tsconfig.lib.json",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:package": "pnpm run build:package && tsc -p tsconfig.package-test.json && node tests/package-runtime.ts",
     "test:tarball": "node tools/test-package-tarball.mjs",
     "pack:check": "pnpm run test:package && pnpm run test:tarball",
-    "build:playground": "vite build"
+    "build:playground": "vite build",
+    "assets": "node tools/assets.mjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
