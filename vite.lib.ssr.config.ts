@@ -1,14 +1,10 @@
-import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { imagesPeluche } from './vite.lib.config.ts'
+import { plushAssets } from './vite.lib.config.ts'
 
 export default defineConfig({
   publicDir: false,
-  plugins: [react(), imagesPeluche(false)],
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
-  },
+  plugins: [react(), plushAssets(false)],
   build: {
     outDir: 'dist/package',
     emptyOutDir: false,
@@ -19,8 +15,8 @@ export default defineConfig({
       external: [/^react(?:\/|$)/, /^react-dom(?:\/|$)/],
       output: {
         entryFileNames: (chunk) => (chunk.name === 'index' ? 'server.js' : `${chunk.name}-server.js`),
-        chunkFileNames: 'chunks/[name]-server-[hash].js'
-      }
-    }
-  }
+        chunkFileNames: 'chunks/[name]-server-[hash].js',
+      },
+    },
+  },
 })

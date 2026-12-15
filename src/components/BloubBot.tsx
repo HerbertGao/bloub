@@ -1,17 +1,22 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
-import { NOTIF_BLUE } from '../bot/decor.js'
-import { BotEngine, type BotFrame } from '../bot/engine.js'
-import { clamp, easings } from '../bot/math.js'
-import { lookTarget, TURN_TIME, type GazeScript } from '../ui/gaze.js'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, type BotExpression } from '../bot/expressions.js'
-import { COLOR_BY_ID, DEFAULT_COLOR, DEFAULT_SHAPE, SHAPE_BY_ID, mixHex } from '../bot/skins.js'
-import { blockAt, defaultCycle, offsetOf, type Block } from '../bot/cycles.js'
-import { DEMI_VIEWBOX, RAYON } from '../bot/repere.js'
-import { STATE_BY_ID, type StateId } from '../bot/states.js'
-import { memeContenu } from '../egal.js'
-import { abonnerCadence } from './cadence.js'
-import { FRACTION_DE_PIXEL, mesurerPixels, yeuxStables } from './sous-pixel.js'
+import { NOTIF_BLUE } from '../core/decor.js'
+import { BotEngine, type BotFrame } from '../core/engine.js'
+import { clamp, easings } from '../core/math.js'
+import { lookTarget, TURN_TIME, type GazeScript } from '../core/gaze.js'
+import {
+  DEFAULT_EXPRESSION,
+  EXPRESSION_BY_ID,
+  type BotExpression,
+  type ExpressionId,
+} from '../core/expressions.js'
+import { inkColor, DEFAULT_SHAPE, SHAPE_BY_ID, mixHex, type ShapeId } from '../core/shapes.js'
+import { blockAt, defaultCycle, offsetOf, type Block } from '../core/cycles.js'
+import { HALF_VIEWBOX, BODY_RADIUS } from '../core/geometry.js'
+import { STATE_BY_ID, type StateId } from '../core/states.js'
+import { equalContent } from '../utils/equal.js'
+import { subscribeFrames } from '../utils/frameScheduler.js'
+import { PIXEL_TOLERANCE, observeWidth, stabilizeEyes } from '../utils/subpixel.js'
 
 export interface BloubBotRef {
   readonly svg: SVGSVGElement
@@ -19,18 +24,7 @@ export interface BloubBotRef {
   renderAt(seconds: number): void
 }
 
-/**
- * Ce que le composant passe a un rendu de remplacement du corps (`layer`).
- *
- * `frame` est l'image courante du moteur ; `time` l'instant ou elle a ete echantillonnee,
- * et `clock` l'horloge du bot MAINTENANT — c'est sur elle que le composant date ses
- * changements d'etat (`engine.setState(id, clock)`), donc un rendu qui date les siens
- * pareil reste dans le meme temps que le moteur, fige ou pas.
- *
- * `hold` est la seule chose qu'un rendu dit au composant : « j'ai une transition qui court
- * encore tant de secondes ». Un bot en pause (`paused`) ne s'arrete pas avant ; sans elle,
- * il s'arreterait des que le moteur est au repos et figerait la transition du rendu.
- */
+/** The layer samples frame() at time(). Call hold(seconds) to finish a transition before pausing. */
 export interface BotLayerContext {
   frame: () => BotFrame
   time: () => number
@@ -42,14 +36,16 @@ export interface BotLayerContext {
 
 export interface BloubBotProps {
   size?: number
-  shape?: string
-  /** un id du personnalisateur, ou une couleur `#rrggbb` donnee telle quelle */
+  shape?: ShapeId
+  /** Palette name or a six-digit hex value including #. */
   color?: string
-  /** un id du catalogue, ou une expression complete (un visage qui n'est pas au catalogue) */
-  expression?: string | BotExpression
+  expression?: ExpressionId | BotExpression
+  /** Color visible through the flat eye mask and behind distant particles. */
   paper?: string
   ariaLabel?: string
+  /** Sample a fixed time in seconds without starting a frame loop. */
   frozenAt?: number
+  /** Ordered state blocks. Set playing to advance automatically. */
   cycle?: Block[]
   follow?: boolean
   gaze?: GazeScript | null
@@ -57,43 +53,15 @@ export interface BloubBotProps {
   state?: StateId
   playing?: boolean
   elapsed?: number
-  /**
-   * Cadence maximale de rendu, en images par seconde. Sans elle le bot dessine a
-   * la cadence de l'ecran : sur un 120 Hz c'est deux fois le travail d'un 60 Hz
-   * pour la meme animation. Le rendu tombe sur le plus grand diviseur de la
-   * cadence de l'ecran qui ne depasse pas `fps`, donc l'intervalle reste
-   * regulier — un bot bride a 30 sur un ecran a 75 Hz dessine a 25.
-   */
+  /** Maximum frame rate. Avatars with the same rate share a scheduler. */
   fps?: number
-  /**
-   * Suspend la boucle quand personne ne peut voir le bot : onglet en arriere-plan,
-   * element sorti du viewport, ancetre `display: none`. L'horloge s'arrete avec
-   * elle, donc l'animation reprend sur la pose qu'elle avait — elle ne saute pas.
-   * A mettre a `false` seulement si le SVG est lu hors ecran par autre chose que
-   * `renderAt` (l'export, lui, passe par `frozenAt` et n'a jamais de boucle).
-   */
+  /** Suspend the clock offscreen or in a hidden tab. Defaults to true. */
   autoPause?: boolean
-  /**
-   * Arrete le bot sans le figer : l'horloge s'arrete sur la pose a l'ecran, et la reprise
-   * repart de la meme, donc rien ne saute ni a l'arret ni au depart. L'arret attend que le
-   * bot soit au repos — pas de fondu, de morph ou de clignement en cours, pas de transition
-   * du `layer` — et un changement de prop pendant la pause se joue jusqu'au bout avant de
-   * s'arreter a nouveau. C'est ce qu'il faut a un avatar qui ne bouge qu'au survol :
-   * `frozenAt`, lui, dessine une DATE, et passer de l'un a l'autre ferait sauter la pose.
-   * Un bot qui suit le pointeur (`follow`) ne s'arrete pas.
-   */
+  /** Pause at rest after transitions finish. Pointer tracking keeps the clock active. */
   paused?: boolean
-  /**
-   * Date de depart du bot dans son montage, en secondes. Lue une fois, au montage :
-   * l'horloge, le bloc et la pose partent de cette date, donc plusieurs bots montes
-   * ensemble ne respirent pas a l'unisson. Ignoree par un bot fige (`frozenAt`).
-   */
+  /** Starting offset in seconds. Read only on mount. */
   initialPhase?: number
-  /**
-   * Rendu de remplacement du corps, des points et de la pastille : le moteur tourne
-   * pareil, seul le dessin change. C'est ce que `@meowsora/bloub/plush` branche
-   * ici ; le code du rendu reste dans son entree, hors du bundle principal.
-   */
+  /** Render a custom body with the same clock, gaze and animation engine. */
   layer?: (context: BotLayerContext) => ReactNode
   onBlockChange?: (value: number) => void
   onStateChange?: (value: StateId) => void
@@ -101,8 +69,7 @@ export interface BloubBotProps {
   onElapsedChange?: (value: number) => void
   ref?: Ref<BloubBotRef>
   className?: string
-  class?: string
-  style?: CSSProperties | string
+  style?: CSSProperties
 }
 
 const defaultBlocks = defaultCycle().blocks
@@ -130,7 +97,7 @@ function createPlayer(initial: BloubBotProps) {
     props.state ??
     (phased || props.playing || props.block !== undefined ? props.cycle[index]?.state : undefined) ??
     'idle'
-  const engine = new BotEngine(RAYON, firstState, props.radii, props.face)
+  const engine = new BotEngine(BODY_RADIUS, firstState, props.radii, props.face)
   if (phased) engine.reset(firstState, phase - start.elapsed)
 
   let frameAt = props.frozenAt ?? phase
@@ -143,11 +110,11 @@ function createPlayer(initial: BloubBotProps) {
     }
   }
 
-  let unitesParPixel = 0
+  let unitsPerPixel = 0
   function draw(seconds: number, live = false) {
     frameAt = seconds
     const next = engine.sample(seconds)
-    if (live) next.eyes = yeuxStables(currentFrame.eyes, next.eyes, unitesParPixel * FRACTION_DE_PIXEL)
+    if (live) next.eyes = stabilizeEyes(currentFrame.eyes, next.eyes, unitsPerPixel * PIXEL_TOLERANCE)
     currentFrame = next
     for (const notify of subscribers) notify()
   }
@@ -171,7 +138,7 @@ function createPlayer(initial: BloubBotProps) {
       (props.autoPause === false || (onscreen && document.visibilityState !== 'hidden'))
     if (live && !unsubscribe && typeof requestAnimationFrame !== 'undefined') {
       last = 0
-      unsubscribe = abonnerCadence(props.fps, tick)
+      unsubscribe = subscribeFrames(props.fps, tick)
     } else if (!live) {
       halt()
     }
@@ -209,6 +176,7 @@ function createPlayer(initial: BloubBotProps) {
     apply(i, offset)
   }
 
+  /** Seeking backward resets the previous pose so it cannot bleed into the first frame. */
   function renderAt(seconds: number) {
     const blocks = props.cycle
     if (!blocks.length) return
@@ -260,10 +228,10 @@ function createPlayer(initial: BloubBotProps) {
       lookTarget({
         nx: pointer ? clamp((pointer.x - (box.left + box.width / 2)) / halfWidth, -1, 1) : 0,
         ny: pointer ? clamp((pointer.y - (box.top + box.height / 2)) / halfHeight, -1, 1) : 0,
-        tour: easings.easeOutQuint(clamp((clock - turnSince) / TURN_TIME)),
+        turnProgress: easings.easeOutQuint(clamp((clock - turnSince) / TURN_TIME)),
         pointer: pointer !== null,
       }),
-      clock
+      clock,
     )
     aiming = true
   }
@@ -277,13 +245,10 @@ function createPlayer(initial: BloubBotProps) {
     document.removeEventListener('pointerleave', onPointerLeave)
   }
 
-  /*
-   * La bride `fps` et le sommeil entre deux images vivent dans `cadence.ts`, communs a tous
-   * les bots de la meme bride : `tick` n'est appele que pour une image a dessiner.
-   */
+  /** Allow time spent waiting for the next capped frame, but clamp long stalls. */
   function tick(ms: number) {
     const budget = props.fps && props.fps > 0 ? 1 / props.fps : 0
-    // un sommeil sous la bride dure jusqu'a `budget` : il ne compte pas comme une longue absence
+
     const dt = last ? Math.min((ms - last) / 1000, 0.064 + budget) : 0
     last = ms
     clock += dt
@@ -338,7 +303,7 @@ function createPlayer(initial: BloubBotProps) {
     // A seek can be echoed back through controlled props. Keep its fractional offset.
     const moved = props.block !== undefined && props.block !== index && props.block !== previous.block
     const blocks = props.cycle
-    const changedCycle = !memeContenu(blocks, previous.cycle)
+    const changedCycle = !equalContent(blocks, previous.cycle)
     if (moved) apply(props.block!)
     if (props.state !== previous.state && props.state && engine.state !== props.state && !moved) {
       engine.setState(props.state, clock)
@@ -360,7 +325,7 @@ function createPlayer(initial: BloubBotProps) {
       engine.setShape(props.radii, clock)
       hold(0)
     }
-    const changedFace = !memeContenu(props.face, previous.face)
+    const changedFace = !equalContent(props.face, previous.face)
     if (changedFace) {
       engine.setExpression(props.face, clock)
       hold(0)
@@ -408,8 +373,8 @@ function createPlayer(initial: BloubBotProps) {
             sync()
           })
     observer?.observe(element)
-    const size = mesurerPixels(element, (width) => {
-      unitesParPixel = width > 0 ? (DEMI_VIEWBOX * 2) / width : 0
+    const size = observeWidth(element, (width) => {
+      unitsPerPixel = width > 0 ? (HALF_VIEWBOX * 2) / width : 0
     })
     return () => {
       document.removeEventListener('visibilitychange', sync)
@@ -448,24 +413,14 @@ export default function BloubBot(props: BloubBotProps) {
       seek: player.seek,
       renderAt: player.renderAt,
     }),
-    [player]
+    [player],
   )
-
-  const style = props.style
-  useLayoutEffect(() => {
-    if (typeof style !== 'string') return
-    const element = svg.current!
-    element.style.cssText = style
-    return () => {
-      element.style.cssText = ''
-    }
-  }, [style])
 
   const uid = useId()
   const maskId = `bot-mask-${uid}`
   const frame = useSyncExternalStore(player.subscribe, player.frame, player.frame)
-  const { size = 320, color = DEFAULT_COLOR, paper = '#f9f9f9' } = props
-  const ink = COLOR_BY_ID.get(color)?.hex ?? (/^#[0-9a-f]{6}$/i.test(color) ? color : '#0a0a0c')
+  const { size = 320, color, paper = '#f9f9f9' } = props
+  const ink = inkColor(color)
   const { notch, notif, arcs } = frame
   const dots = (
     <g>
@@ -477,7 +432,7 @@ export default function BloubBot(props: BloubBotProps) {
             fill={fill}
             opacity={dot.opacity}
             d={dot.d}
-            transform={`translate(${dot.x} ${dot.y}) rotate(${dot.rot ?? 0}) scale(${RAYON})`}
+            transform={`translate(${dot.x} ${dot.y}) rotate(${dot.rot ?? 0}) scale(${BODY_RADIUS})`}
           />
         ) : (
           <circle key={i} fill={fill} opacity={dot.opacity} cx={dot.x} cy={dot.y} r={dot.r} />
@@ -507,21 +462,21 @@ export default function BloubBot(props: BloubBotProps) {
       ref={svg}
       width={size}
       height={size}
-      viewBox={`${-DEMI_VIEWBOX} ${-DEMI_VIEWBOX} ${DEMI_VIEWBOX * 2} ${DEMI_VIEWBOX * 2}`}
+      viewBox={`${-HALF_VIEWBOX} ${-HALF_VIEWBOX} ${HALF_VIEWBOX * 2} ${HALF_VIEWBOX * 2}`}
       role="img"
       aria-label={props.ariaLabel ?? 'Animated Bloub avatar'}
-      className={props.className ?? props.class}
-      style={typeof style === 'string' ? undefined : style}
+      className={props.className}
+      style={props.style}
     >
       <defs>
         {!props.layer && (
           <mask
             id={maskId}
             maskUnits="userSpaceOnUse"
-            x={-DEMI_VIEWBOX}
-            y={-DEMI_VIEWBOX}
-            width={DEMI_VIEWBOX * 2}
-            height={DEMI_VIEWBOX * 2}
+            x={-HALF_VIEWBOX}
+            y={-HALF_VIEWBOX}
+            width={HALF_VIEWBOX * 2}
+            height={HALF_VIEWBOX * 2}
           >
             <path d={frame.bodyPath} fill="#fff" />
             {frame.eyes.map((eye, i) => (
@@ -563,10 +518,10 @@ export default function BloubBot(props: BloubBotProps) {
             <path d={frame.bodyPath} fill={paper} />
             <g mask={`url(#${maskId})`}>
               <rect
-                x={-DEMI_VIEWBOX}
-                y={-DEMI_VIEWBOX}
-                width={DEMI_VIEWBOX * 2}
-                height={DEMI_VIEWBOX * 2}
+                x={-HALF_VIEWBOX}
+                y={-HALF_VIEWBOX}
+                width={HALF_VIEWBOX * 2}
+                height={HALF_VIEWBOX * 2}
                 fill={ink}
               />
             </g>

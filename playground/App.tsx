@@ -61,9 +61,9 @@ export default function App() {
         <div className="wrap bar">
           <div className="brand">
             <BloubBot
-              shape="fantome"
+              shape="ghost"
               color="#6954ec"
-              expression="curieux"
+              expression="curious"
               state="idle"
               frozenAt={1}
               size={48}
@@ -91,8 +91,8 @@ export default function App() {
 }
 
 function Preview({ dark }: { dark: boolean }) {
-  const [shape, setShape] = useState<PlushShapeId>('fantome')
-  const [expression, setExpression] = useState<ExpressionId>('curieux')
+  const [shape, setShape] = useState<PlushShapeId>('ghost')
+  const [expression, setExpression] = useState<ExpressionId>('curious')
   const [color, setColor] = useState('#8b5cf6')
   const [character, setCharacter] = useState<PlushCharacterId | ''>('')
   const [transition, setTransition] = useState<PlushTransition>(DEFAULT_TRANSITION)
