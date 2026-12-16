@@ -21,8 +21,8 @@ function run(command: string, ...args: string[]) {
 }
 
 function pack() {
-  // Let prepack build the library. Keep its logs out of npm's JSON output.
-  const args = ['pack', '--json', '--foreground-scripts=false', '--pack-destination', consumer]
+  // The consumer needs a real local tarball even during npm publish --dry-run.
+  const args = ['pack', '--json', '--no-dry-run', '--no-foreground-scripts', '--pack-destination', consumer]
 
   const output = execFileSync('npm', args, {
     cwd: root,
