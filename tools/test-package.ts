@@ -35,20 +35,18 @@ function pack() {
 
   const paths = new Set(tarball.files.map((file) => file.path))
   const metadata = ['LICENSE', 'README.md', 'package.json']
+  const entries = ['dist/index.js', 'dist/index.d.ts', 'dist/plush/index.js', 'dist/plush/index.d.ts']
 
-  for (const name of metadata) {
+  for (const name of [...metadata, ...entries]) {
     assert(paths.has(name), `Missing ${name}`)
   }
 
   for (const path of paths) {
-    assert(
-      metadata.includes(path) || /^dist\/package\/.*\.(js|d\.ts|webp)$/.test(path),
-      `Unexpected ${path}`,
-    )
+    assert(metadata.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path), `Unexpected ${path}`)
   }
 
   for (const image of images) {
-    assert(paths.has(`dist/package/plush/assets/${image}`), `Missing packaged ${image}`)
+    assert(paths.has(`dist/plush/assets/${image}`), `Missing packaged ${image}`)
   }
 
   return tarball

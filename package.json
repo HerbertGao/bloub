@@ -1,6 +1,6 @@
 {
   "name": "@meowsora/bloub",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Animated flat and plush avatars for React.",
   "keywords": [
     "animation",
@@ -16,14 +16,14 @@
     "url": "git+https://github.com/meowsora/bloub.git"
   },
   "files": [
-    "dist/package"
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
-  "types": "./dist/package/index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./dist/package/index.js",
-    "./plush": "./dist/package/plush/index.js"
+    ".": "./dist/index.js",
+    "./plush": "./dist/plush/index.js"
   },
   "publishConfig": {
     "access": "public"

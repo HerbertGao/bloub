@@ -73,7 +73,7 @@ For scripted motion, pass a `gaze` function that returns a `Look` from elapsed s
 
 The plush entry uses `new URL(..., import.meta.url)` for its WebP files. With a compatible bundler, the server renders an SVG placeholder and the browser loads the images during hydration.
 
-To include a preset body in the initial HTML, serve the contents of `dist/package/plush/assets/` from the installed package at a public path such as `/avatars/`. Include the trailing slash in `assetBase`.
+To include a preset body in the initial HTML, serve the contents of `dist/plush/assets/` from the installed package at a public path such as `/avatars/`. Include the trailing slash in `assetBase`.
 
 ```tsx
 import { PlushBot } from '@meowsora/bloub/plush'

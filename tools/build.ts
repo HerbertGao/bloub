@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { checkManifest, images, source } from './assets.ts'
 
 const root = resolve(import.meta.dirname, '..')
-const output = join(root, 'dist/package')
+const output = join(root, 'dist')
 const assets = join(output, 'plush/assets')
 
 checkManifest()
