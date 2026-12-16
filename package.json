@@ -1,7 +1,6 @@
 {
   "name": "@meowsora/bloub",
   "version": "0.1.0",
-  "private": false,
   "description": "Animated flat and plush avatars for React.",
   "keywords": [
     "animation",
@@ -12,6 +11,10 @@
     "svg"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meowsora/bloub.git"
+  },
   "files": [
     "dist/package"
   ],
@@ -19,14 +22,8 @@
   "sideEffects": false,
   "types": "./dist/package/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/package/index.d.ts",
-      "default": "./dist/package/index.js"
-    },
-    "./plush": {
-      "types": "./dist/package/plush/index.d.ts",
-      "default": "./dist/package/plush/index.js"
-    }
+    ".": "./dist/package/index.js",
+    "./plush": "./dist/package/plush/index.js"
   },
   "publishConfig": {
     "access": "public"
@@ -42,8 +39,7 @@
     "test:package": "node tools/test-package.ts",
     "lint": "oxlint .",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
-    "verify": "pnpm fmt:check && pnpm lint && pnpm check && pnpm test && pnpm build:playground && pnpm test:package",
+    "verify": "pnpm fmt --check && pnpm lint && pnpm check && pnpm test && pnpm build:playground && pnpm test:package",
     "prepack": "pnpm build",
     "prepublishOnly": "pnpm verify"
   },
