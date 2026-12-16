@@ -1,17 +1,16 @@
-name: Publish to npm
+name: Publish to npm and create GitHub Release
 
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
-permissions:
-  contents: read
-  id-token: write
-
 jobs:
   publish:
     if: github.repository == 'meowsora/bloub' && github.event.created
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,3 +27,22 @@ jobs:
         with:
           require-lockfile: true
       - run: npm publish
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^)
+          notes=$(git log --no-merges --format='- %s (%h)' "$previous..HEAD")
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --notes-start-tag "$previous" --notes "$notes"
