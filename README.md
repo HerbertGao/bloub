@@ -58,7 +58,7 @@ export { PlushAvatars }
 
 ## Server rendering
 
-Both components support server rendering. Plush images load in the browser by default. To include a preset in the initial HTML, serve the files from `dist/package/plush/assets/` at `/avatars/` and set `assetBase="/avatars/"`.
+Both components support server rendering. Plush images load in the browser by default. To include a preset in the initial HTML, serve the files from the installed package’s `dist/plush/assets/` directory at `/avatars/` and set `assetBase="/avatars/"`.
 
 See `docs/avatars.md` in the source repository for all presets, custom cycles and playback controls.
 
