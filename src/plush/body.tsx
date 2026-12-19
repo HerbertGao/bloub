@@ -2,9 +2,11 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { HALF_VIEWBOX } from '../core/geometry.js'
 import type { PlushTransition, TransitionFrame } from './transition.js'
 import { VIEWBOX_SIZE, createWarp } from './warp.js'
+import type { WarpTextures } from './warp.js'
 
 interface PlushBodyView {
   url: string | null
+  crossOrigin?: 'anonymous'
   radii: readonly number[]
 }
 
@@ -12,6 +14,7 @@ interface BodyChange {
   before: PlushBodyView
   after: PlushBodyView
   startTime: number
+  textures?: WarpTextures
 }
 
 interface PlushBodyProps {
@@ -21,10 +24,11 @@ interface PlushBodyProps {
   size?: number
 }
 
-function image(url: string | null, mask?: string) {
+function image({ url, crossOrigin }: PlushBodyView, mask?: string) {
   return (
     url && (
       <image
+        crossOrigin={crossOrigin}
         href={url}
         x={-HALF_VIEWBOX}
         y={-HALF_VIEWBOX}
@@ -49,47 +53,32 @@ function PlushBody(props: PlushBodyProps) {
     }
   }
 
-  return image(frame.body === 'before' ? change.before.url : change.after.url)
+  return image(frame.body === 'before' ? change.before : change.after)
 }
 
 function WarpCanvas({ change, size, frame }: PlushBodyProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const connected = useRef(false)
   const renderer = useRef<ReturnType<typeof createWarp>>(null)
-  const [warp, setWarp] = useState<ReturnType<typeof createWarp>>(null)
+  const [failed, setFailed] = useState(false)
   const side = Math.round((size ?? VIEWBOX_SIZE) * (globalThis.devicePixelRatio || 1))
-  const { before, after } = change
+  const { before, after, textures } = change
 
   useLayoutEffect(() => {
-    if (!before.url || !after.url) {
+    if (!textures) {
       return
     }
 
-    const gl = (renderer.current ??= createWarp(canvas.current!))
+    const gl = (renderer.current ??= createWarp(canvas.current!, textures, before.radii, after.radii))
 
     if (!gl) {
+      setFailed(true)
       return
     }
 
     connected.current = true
 
-    let active = true
-
-    void gl.loadBodies(before.url, after.url, before.radii, after.radii).then(
-      () => {
-        if (active) {
-          setWarp(gl)
-        }
-      },
-      () => {
-        if (active) {
-          setWarp(null)
-        }
-      },
-    )
-
     return () => {
-      active = false
       connected.current = false
 
       // Strict Mode immediately reconnects effects on the same canvas. Losing its
@@ -101,36 +90,29 @@ function WarpCanvas({ change, size, frame }: PlushBodyProps) {
         }
       })
     }
-  }, [before, after])
+  }, [before, after, textures])
 
   useLayoutEffect(() => {
-    warp?.draw(frame.blend)
+    renderer.current?.draw(frame.blend)
   })
 
+  if (failed || !textures) {
+    return image(after)
+  }
+
   return (
-    <>
-      <foreignObject
-        x={-HALF_VIEWBOX}
-        y={-HALF_VIEWBOX}
-        width={VIEWBOX_SIZE}
-        height={VIEWBOX_SIZE}
+    <foreignObject x={-HALF_VIEWBOX} y={-HALF_VIEWBOX} width={VIEWBOX_SIZE} height={VIEWBOX_SIZE}>
+      <canvas
+        ref={canvas}
+        width={side}
+        height={side}
         style={{
-          display: warp ? 'inline' : 'none',
+          width: '100%',
+          height: '100%',
+          display: 'block',
         }}
-      >
-        <canvas
-          ref={canvas}
-          width={side}
-          height={side}
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'block',
-          }}
-        />
-      </foreignObject>
-      {!warp && image(after.url)}
-    </>
+      />
+    </foreignObject>
   )
 }
 
@@ -200,8 +182,8 @@ function Dissolve(props: { change: BodyChange; blend: number }) {
         {mask(`${uid}-ma`, `${uid}-fa`)}
         {mask(`${uid}-mb`, `${uid}-fb`)}
       </defs>
-      {image(props.change.before.url, `${uid}-ma`)}
-      {image(props.change.after.url, `${uid}-mb`)}
+      {image(props.change.before, `${uid}-ma`)}
+      {image(props.change.after, `${uid}-mb`)}
     </>
   )
 }

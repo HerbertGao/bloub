@@ -201,14 +201,13 @@ describe('BloubBot React', () => {
     expect(timer.running).toBe(true)
   })
 
-  it('starts at the requested initial phase without reporting a block change', () => {
+  it('starts inside the same transition as a cycle preview without reporting a block change', () => {
     const cycle = defaultCycle().blocks
-    const phase = cycle[0]!.duration + 0.4
+    const phase = cycle[0]!.duration + 0.05
     const onBlockChange = vi.fn()
     const p = player({ cycle, playing: true, initialPhase: phase, onBlockChange })
-    const reference = new BotEngine()
-    reference.reset('thinking', cycle[0]!.duration)
-    expect(p.frame()).toEqual(reference.sample(phase))
+    expect(p.frame().eyes).toHaveLength(2)
+    expect(p.frame()).toEqual(p.renderAt(phase))
     expect(onBlockChange).not.toHaveBeenCalled()
   })
 
@@ -458,11 +457,42 @@ describe('playback and fixed frames', () => {
     expect(p.frame()).toEqual(new BotEngine(100, 'orbit').sample(2.5))
   })
 
+  it('starts the gaze script at the cycle phase and continues from there', () => {
+    const p = player({ playing: true, initialPhase: 0.5, gaze: spinLook })
+    expect(p.frame()).toEqual(p.renderAt(0.5))
+    p.advance(2)
+    expect(p.frame()).toEqual(p.renderAt(0.52))
+  })
+
   it('switches from a custom cycle to the requested standalone state', () => {
     const p = player({ cycle: [makeBlock('thinking')], playing: true })
     p.update({ state: 'notify' })
     p.advance(17, 62.5)
     expect(p.frame()).toEqual(new BotEngine(100, 'notify').sample(1))
+  })
+
+  it('reports zero progress when mounted with an empty cycle', () => {
+    const onElapsedChange = vi.fn()
+    player({ cycle: [], elapsed: 2, playing: true, onElapsedChange })
+    expect(onElapsedChange).toHaveBeenCalledExactlyOnceWith(0)
+  })
+
+  it.each([undefined, 1])('restarts a refilled cycle at the selected block (%s)', (block) => {
+    const onElapsedChange = vi.fn()
+    const onStateChange = vi.fn()
+    const props = { playing: true, block, onElapsedChange, onStateChange }
+    const cycle = [makeBlock('idle'), makeBlock('thinking')]
+    const p = player({ ...props, cycle: block === undefined ? [makeBlock('thinking')] : cycle })
+    p.advance(10)
+    p.update({ ...props, cycle: [] })
+    p.advance(150)
+    expect(p.frame().eyes).toHaveLength(2)
+    expect(onElapsedChange).toHaveBeenLastCalledWith(0)
+
+    p.update({ ...props, cycle })
+    p.advance(1)
+    expect(onElapsedChange.mock.lastCall?.[0]).toBeCloseTo(0.02)
+    expect(onStateChange).toHaveBeenLastCalledWith(cycle[block ?? 0]!.state)
   })
 
   it('aligns the pose with the block offset when playback starts after a delay', () => {
@@ -492,15 +522,37 @@ describe('playback and fixed frames', () => {
     expect(moved).toHaveBeenCalledExactlyOnceWith(1)
   })
 
-  it('preserves an in-progress transition when playback toggles', () => {
-    const cycle = (['idle', 'thinking'] as const).map((state) => ({ state, duration: 2 }))
-    const p = player({ playing: true, cycle })
-    p.advance(103)
-    const before = p.frame().eyes[0]!.alpha
-    p.update({ playing: false, cycle })
-    p.update({ playing: true, cycle })
-    p.advance(1, 1)
-    expect(p.frame().eyes[0]!.alpha).toBeCloseTo(before, 1)
+  it.each([{ playing: false }, { paused: true }])(
+    'preserves an in-progress transition across %o',
+    (pause) => {
+      const cycle = (['idle', 'thinking'] as const).map((state) => ({ state, duration: 2 }))
+      const onStateChange = vi.fn()
+      const props = { playing: true, cycle, onStateChange }
+      const p = player(props)
+      p.advance(103)
+      onStateChange.mockClear()
+      p.update({ ...props, ...pause })
+      p.advance(2)
+      const before = p.frame().eyes[0]!.alpha
+      p.update(props)
+      p.advance(1, 1)
+      expect(p.frame().eyes[0]!.alpha).toBeCloseTo(before, 1)
+      expect(onStateChange).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([undefined, 0.3])('resumes the pose and progress together with elapsed=%s', (elapsed) => {
+    const onElapsedChange = vi.fn()
+    const props = { cycle: [makeBlock('burst')], playing: true, onElapsedChange }
+    const p = player(props)
+    p.advance(3)
+    p.update({ ...props, paused: true })
+    p.advance(70)
+    p.update({ ...props, elapsed })
+    p.advance(4)
+    const time = (elapsed ?? 0.04) + 0.06
+    expect(onElapsedChange.mock.lastCall?.[0]).toBeCloseTo(time)
+    expect(p.frame().dots).toHaveLength(p.renderAt(time).dots.length)
   })
 
   it('restores the settled paused frame after leaving a frozen preview', () => {
@@ -576,12 +628,22 @@ describe('playback and fixed frames', () => {
     expect(live).toEqual(p.renderAt(0.06))
   })
 
-  it('handles a tick spanning several blocks', () => {
+  it('keeps transitions across multiple laps but only reports the visible block', () => {
     const moved = vi.fn()
-    const cycle = (['idle', 'wink', 'wide', 'notify'] as const).map((state) => ({ state, duration: 0.02 }))
-    const p = player({ cycle, playing: true, onBlockChange: moved })
-    p.advance(2, 62)
-    expect(moved).toHaveBeenLastCalledWith(3)
+    const cycle = (['idle', 'thinking'] as const).map((state) => ({ state, duration: 0.04 }))
+    const p = player({ cycle, playing: true, fps: 5, onBlockChange: moved })
+    p.timer.advance(0)
+    vi.advanceTimersByTime(200)
+    p.timer.advance(200)
+
+    const reference = new BotEngine()
+
+    for (let i = 1; i <= 5; i++) {
+      reference.setState(cycle[i % 2]!.state, i * 0.04)
+    }
+
+    expect(p.frame().dots).toEqual(reference.sample(0.2).dots)
+    expect(moved).toHaveBeenCalledExactlyOnceWith(1)
   })
 })
 

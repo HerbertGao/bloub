@@ -46,9 +46,9 @@ On `PlushBot`, choose a `character` to use its artwork, color, and default face.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `character`  | `nexo`, `vita`, `cloe`, `malu`, `yoshi`, `fred`. Omit it to customize the body.                                                                 |
 | `eyeScale`   | Multiplier for eye size and spacing. The default is 1. Set it to 0 to hide the eyes.                                                            |
-| `transition` | Animation when changing the character, shape, or color. Choose `flip` (default), `pop`, `warp`, or `dissolve`. Use `cut` to switch immediately. |
+| `transition` | Animation when changing the character, shape, or color. Choose `flip` (default), `pop`, `warp`, or `dissolve`. Use `cut` to skip the animation. |
 
-Only `warp` uses WebGL 2. If it cannot initialize, the new body appears immediately.
+The current avatar stays visible until the new body and eye textures are ready. If a replacement fails to load, the current avatar stays in place. Only `warp` uses WebGL 2. If WebGL initialization fails, the avatar switches without animating.
 
 The plush entry exports `PLUSH_CHARACTERS` with each preset's details. `PLUSH_SHAPES`, `PLUSH_TRANSITIONS`, and `PLUSH_STATES` are arrays of IDs.
 
@@ -116,6 +116,8 @@ export { LoopingAvatar }
 
 `defaultCycle().blocks` returns the built-in blocks in `SEQUENCE` order. You can add `swirl` to a custom cycle.
 
+Passing `cycle={[]}` resets progress to zero and displays the selected `state`, which defaults to `idle`. When you supply blocks again, playback starts at the selected `block` or the first block if the index is missing or invalid.
+
 ### Playback controls
 
 - Set `playing={false}` to stay on the current block while its animation continues. Use `paused` to let the avatar come to rest.
@@ -136,9 +138,11 @@ Pass a `gaze` function that maps elapsed seconds to a `Look`. For a full turn, p
 
 Use `layer` to replace the body, eyes, particles, and badge with your own SVG content. Orbit paths still pass behind and in front of that content. The layer receives a `BotLayerContext` with `frame()` for geometry, `time()` for the displayed frame, and `clock()` for live playback.
 
-To sample geometry outside React, create a `BotEngine` and call `sample(seconds)`. It returns a `BotFrame` without advancing an internal clock.
+To sample geometry outside React, create a `BotEngine` and call `sample(seconds)`. It returns a `BotFrame` without advancing an internal clock. If a transition continues while playback is paused, call `setPoseTime(elapsed, now)` to restore the pose's elapsed seconds at the current time without restarting the transition.
 
 ## Server rendering and plush assets
+
+You can render both avatars directly from a React Server Component. The engine, cycle helpers, and preset data also work on the server. For refs and function props such as `gaze`, `layer`, and playback callbacks, use a Client Component.
 
 `BloubBot` renders its SVG directly in the initial HTML. `PlushBot` renders an SVG placeholder by default and loads the textures after hydration. The bundled WebP files use `new URL(..., import.meta.url)`, which bundlers such as Vite resolve at build time.
 
@@ -154,4 +158,6 @@ function ServerAvatar() {
 export { ServerAvatar }
 ```
 
-For this example, the browser should be able to load `/avatars/nexo-body.webp`. Custom shapes still need the browser to tint their textures. If tinting fails, the avatar keeps its last loaded body or falls back to a flat silhouette on the first load. When hosting images on another origin, allow anonymous CORS requests for tinting and `warp`.
+For this example, the browser should be able to load `/avatars/nexo-body.webp`. Custom shapes still need the browser to tint their textures. If tinting fails, the avatar keeps its last loaded body or falls back to a flat silhouette on the first load.
+
+When hosting images on another origin, allow anonymous CORS requests for tinting and live `warp` transitions. A frozen preset uses ordinary SVG images even when `transition="warp"`.

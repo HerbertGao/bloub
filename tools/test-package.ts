@@ -108,6 +108,17 @@ try {
 
   install(packed.filename)
 
+  const installed = join(consumer, 'node_modules/@meowsora/bloub')
+  const clients = packed.files
+    .map((file) => file.path)
+    .filter(
+      (path) =>
+        path.endsWith('.js') && /^['"]use client['"]/.test(readFileSync(join(installed, path), 'utf8')),
+    )
+    .sort()
+
+  assert.deepEqual(clients, ['dist/components/BloubBot.js', 'dist/components/PlushBot.js'])
+
   run('pnpm', 'exec', 'tsc', '--noEmit', 'false', '--outDir', 'compiled')
   run('pnpm', 'exec', 'tsc', '--module', 'Preserve')
   run('node', 'compiled/runtime.js')

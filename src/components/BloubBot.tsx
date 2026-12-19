@@ -1,3 +1,5 @@
+'use client'
+
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react'
 import { NOTIF_BLUE } from '../core/decor.js'
@@ -8,6 +10,7 @@ import { inkColor } from '../core/shapes.js'
 import type { ShapeId } from '../core/shapes.js'
 import type { Block } from '../core/cycles.js'
 import { HALF_VIEWBOX, BODY_RADIUS } from '../core/geometry.js'
+import { r2 } from '../core/math.js'
 import type { StateId } from '../core/states.js'
 import { createPlayer } from './player.js'
 
@@ -63,7 +66,7 @@ interface BloubBotProps {
    * To select a block by cycle time, use the ref's `renderAt` method.
    */
   frozenAt?: number
-  /** Ordered playback blocks. Defaults to the blocks from `defaultCycle()`. */
+  /** Ordered playback blocks. Defaults to `defaultCycle().blocks`. An empty cycle uses `state` or `idle`. */
   cycle?: readonly Block[]
   /** Track a non-touch pointer in `idle` and `swirl`. Enabling this takes priority over `gaze`. */
   follow?: boolean
@@ -216,7 +219,7 @@ function Avatar(props: AvatarProps) {
             {frame.eyes.map((eye) => (
               <path key={eye.side} d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" />
             ))}
-            {notch && <circle cx={notch.x} cy={notch.y} r={notch.r} fill="#000" />}
+            {notch && <circle cx={r2(notch.x)} cy={r2(notch.y)} r={notch.r} fill="#000" />}
           </mask>
         )}
         {arcs.map((arc) => (
@@ -261,7 +264,7 @@ function Avatar(props: AvatarProps) {
             </g>
           </g>
           {!frame.dotsBehind && dots}
-          {notif && <circle cx={notif.x} cy={notif.y} r={notif.r} fill={NOTIF_BLUE} />}
+          {notif && <circle cx={r2(notif.x)} cy={r2(notif.y)} r={notif.r} fill={NOTIF_BLUE} />}
         </>
       )}
       {currents('front')}

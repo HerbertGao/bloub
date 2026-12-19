@@ -10,6 +10,10 @@ const change = {
   before: { url: 'first.webp', radii: [1] },
   after: { url: 'next.webp', radii: [1.2] },
   startTime: 0,
+  textures: {
+    before: new Image(),
+    after: new Image(),
+  },
 }
 
 const avatar = (
@@ -40,7 +44,6 @@ it('reuses the canvas during Strict Mode replay and releases WebGL on unmount', 
   const dispose = vi.fn()
 
   const create = vi.spyOn(warp, 'createWarp').mockReturnValue({
-    loadBodies: async () => {},
     draw: vi.fn(),
     dispose,
   })

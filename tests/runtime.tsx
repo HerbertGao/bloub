@@ -24,7 +24,14 @@ if (!new BotEngine().sample(0).bodyPath) {
 
 await renderAvatar(<BloubBot cycle={defaultCycle().blocks} frozenAt={1} />)
 await renderAvatar(<PlushBot character="nexo" frozenAt={1} />)
-const hosted = await renderAvatar(<PlushBot character="nexo" assetBase="/images/" />)
+const flat = await renderAvatar(<BloubBot shape="hexagon" state="notify" />)
+const hosted = await renderAvatar(<PlushBot character="nexo" state="notify" assetBase="/images/" />)
+
+for (const html of [flat, hosted]) {
+  if (!html.includes('<circle') || /c[xy]="-?\d+\.\d{3}/.test(html)) {
+    throw new Error('Expected stable notification coordinates for hydration')
+  }
+}
 
 if (!hosted.includes('/images/nexo-body.webp')) {
   throw new Error('Missing public plush URL')

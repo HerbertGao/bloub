@@ -4,6 +4,7 @@ import type { RenderedEye } from '../core/engine.js'
 import type { BotLayerContext } from '../components/BloubBot.js'
 import { NOTIF_BLUE } from '../core/decor.js'
 import { BODY_RADIUS } from '../core/geometry.js'
+import { r2 } from '../core/math.js'
 import { PlushBody } from './body.js'
 import type { BodyChange } from './body.js'
 import type { PlushPad } from './catalogue.js'
@@ -87,7 +88,7 @@ const ISOLATE = {
 
 function Ball({ image, fill, x, y, r, opacity }: BallProps) {
   if (!image) {
-    return <circle cx={x} cy={y} r={r} fill={fill} opacity={opacity} />
+    return <circle cx={r2(x)} cy={r2(y)} r={r} fill={fill} opacity={opacity} />
   }
 
   const radius = r / BALL_SIZE

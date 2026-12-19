@@ -1,10 +1,12 @@
-import { loadImage } from './image.js'
 import { PROFILE_SAMPLES } from '../core/profiles.js'
 import { HALF_VIEWBOX } from '../core/geometry.js'
 
-interface Warp {
-  loadBodies(before: string, after: string, ra: readonly number[], rb: readonly number[]): Promise<void>
+interface WarpTextures {
+  before: HTMLImageElement
+  after: HTMLImageElement
+}
 
+interface Warp {
   draw(blend: number): void
 
   dispose(): void
@@ -53,7 +55,12 @@ void main() {
 }`
 
 // Only allocate WebGL during a warp. The layer can fall back to the destination image.
-function createWarp(canvas: HTMLCanvasElement): Warp | null {
+function createWarp(
+  canvas: HTMLCanvasElement,
+  textures: WarpTextures,
+  ra: readonly number[],
+  rb: readonly number[],
+): Warp | null {
   let gl: WebGL2RenderingContext | null = null
 
   try {
@@ -62,7 +69,7 @@ function createWarp(canvas: HTMLCanvasElement): Warp | null {
       alpha: true,
     })
 
-    return gl && !gl.isContextLost() ? initialize(gl) : null
+    return gl && !gl.isContextLost() ? initialize(gl, textures, ra, rb) : null
   } catch {
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
 
@@ -70,7 +77,12 @@ function createWarp(canvas: HTMLCanvasElement): Warp | null {
   }
 }
 
-function initialize(gl: WebGL2RenderingContext): Warp {
+function initialize(
+  gl: WebGL2RenderingContext,
+  textures: WarpTextures,
+  ra: readonly number[],
+  rb: readonly number[],
+): Warp {
   const shader = (type: number, src: string) => {
     const s = gl.createShader(type)!
     gl.shaderSource(s, src)
@@ -132,23 +144,12 @@ function initialize(gl: WebGL2RenderingContext): Warp {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
   }
 
-  let generation = 0
+  pose(0, ta, textures.before)
+  pose(1, tb, textures.after)
+  gl.uniform1fv(u.ra, new Float32Array(ra))
+  gl.uniform1fv(u.rb, new Float32Array(rb))
 
   return {
-    async loadBodies(before, after, ra, rb) {
-      const n = ++generation
-      const [a, b] = await Promise.all([loadImage(before), loadImage(after)])
-
-      if (n !== generation) {
-        return
-      }
-
-      pose(0, ta, a)
-      pose(1, tb, b)
-      gl.uniform1fv(u.ra, new Float32Array(ra))
-      gl.uniform1fv(u.rb, new Float32Array(rb))
-    },
-
     draw(blend) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       gl.clearColor(0, 0, 0, 0)
@@ -158,7 +159,6 @@ function initialize(gl: WebGL2RenderingContext): Warp {
     },
 
     dispose() {
-      generation++
       gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
   }
@@ -167,4 +167,4 @@ function initialize(gl: WebGL2RenderingContext): Warp {
 const VIEWBOX_SIZE = HALF_VIEWBOX * 2
 
 export { createWarp, VIEWBOX_SIZE }
-export type { Warp }
+export type { Warp, WarpTextures }
