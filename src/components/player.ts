@@ -39,32 +39,50 @@ function enterBlock(engine: BotEngine, state: StateId, start: number) {
 // are applied after commit so an interrupted render never mutates playback.
 function createPlayer(initial: AvatarProps) {
   let props = settings(initial)
-  const phase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
-  const start = props.standalone ? { index: 0, elapsed: phase } : blockAt(props.cycle, phase)
+  const initialPhase = props.frozenAt === undefined ? (props.initialPhase ?? 0) : 0
+  const start = props.standalone ? { index: 0, elapsed: initialPhase } : blockAt(props.cycle, initialPhase)
   let index = props.block !== undefined && props.cycle[props.block] ? props.block : start.index
-  let elapsed = props.elapsed ?? (props.block === undefined ? start.elapsed : 0)
+  let elapsed = props.cycle.length ? (props.elapsed ?? (props.block === undefined ? start.elapsed : 0)) : 0
   const firstState = props.state ?? props.cycle[index]?.state ?? 'idle'
-  const engine = new BotEngine(BODY_RADIUS, firstState, props.radii, props.face)
-  engine.reset(firstState, phase - elapsed)
+  const fromCycle =
+    !props.standalone &&
+    props.cycle.length > 0 &&
+    props.state === undefined &&
+    props.block === undefined &&
+    props.elapsed === undefined
+  const phase = fromCycle ? offsetOf(props.cycle, index) + elapsed : initialPhase
+  const engine = engineAt(firstState, fromCycle ? index : undefined)
 
-  if (props.frozenAt === undefined && props.gaze && !props.follow) {
-    engine.setLook(props.gaze(0), phase, 0)
+  if (!fromCycle) {
+    engine.reset(firstState, phase - elapsed)
   }
 
-  // Still frames use a separate engine. They never change the running transition or clock.
-  function snapshot(state: StateId, seconds: number, block?: number) {
+  let gazeSince = fromCycle ? 0 : phase
+
+  if (props.frozenAt === undefined && props.gaze && !props.follow) {
+    engine.setLook(props.gaze(phase - gazeSince), phase, 0)
+  }
+
+  // Live starts and previews must reconstruct the same interrupted entry transitions.
+  function engineAt(state: StateId, block?: number) {
     const first = block === undefined ? state : props.cycle[0]!.state
     const sample = new BotEngine(BODY_RADIUS, first, props.radii, props.face)
 
     if (block !== undefined) {
       let at = 0
 
-      // Reconstruct the same entry transitions even when short blocks interrupt one another.
       for (let i = 1; i <= block; i++) {
         at += props.cycle[i - 1]!.duration
         enterBlock(sample, props.cycle[i]!.state, at)
       }
     }
+
+    return sample
+  }
+
+  // Still frames never change the running transition or clock.
+  function snapshot(state: StateId, seconds: number, block?: number) {
+    const sample = engineAt(state, block)
 
     if (props.gaze) {
       sample.setLook(props.gaze(seconds), seconds, 0)
@@ -196,7 +214,6 @@ function createPlayer(initial: AvatarProps) {
   let aiming = false
   let releaseUntil = -Infinity
   let turnSince = 0
-  let gazeSince = phase
   let liveGaze = props.gaze
 
   function onPointerMove(event: PointerEvent) {
@@ -282,11 +299,13 @@ function createPlayer(initial: AvatarProps) {
         const { cycle } = props
         const position = blockAt(cycle, offsetOf(cycle, index) + elapsed)
 
-        // A capped frame can cross several short blocks. Only report the visible one.
+        // Count boundaries by time, even across laps. Bound the work for tiny durations.
+        const end = clock - position.elapsed
+        const limit = Math.max(cycle.length, 256)
         let at = blockStart + current.duration
 
-        for (let i = (index + 1) % cycle.length; i !== position.index; i = (i + 1) % cycle.length) {
-          const block = cycle[i]!
+        for (let step = 1; step <= limit && at < end - TIME_EPSILON; step++) {
+          const block = cycle[(index + step) % cycle.length]!
           enterBlock(engine, block.state, at)
           at += block.duration
         }
@@ -354,10 +373,12 @@ function createPlayer(initial: AvatarProps) {
     }
 
     // A seek can be echoed back through controlled props. Keep its fractional offset.
-    const moved = props.block !== undefined && props.block !== index && props.block !== previous.block
     const blocks = props.cycle
+    const block = props.block !== undefined && blocks[props.block] ? props.block : undefined
+    const moved = block !== undefined && block !== index && block !== previous.block
     const changedCycle = !equalContent(blocks, previous.cycle)
-    const leavingCycle = changedCycle && props.standalone
+    const leavingCycle = changedCycle && (props.standalone || !blocks.length)
+    const refilled = !previous.cycle.length && blocks.length > 0 && !props.standalone
 
     if (leavingCycle) {
       index = 0
@@ -369,7 +390,7 @@ function createPlayer(initial: AvatarProps) {
     const selected = props.state ?? current?.state ?? 'idle'
     const echoed =
       manualState !== undefined && props.state === manualState && props.frozenAt === previous.frozenAt
-    const changedState = (leavingCycle || props.state !== previous.state) && !echoed
+    const changedState = leavingCycle || (props.state !== previous.state && !echoed)
     manualState = undefined
 
     if (changedCycle) {
@@ -377,19 +398,17 @@ function createPlayer(initial: AvatarProps) {
     }
 
     // The current pose keeps animating while the cycle is stopped.
+    const resuming = props.playing && !props.paused && (!previous.playing || previous.paused)
     const offset = props.elapsed ?? elapsed
 
-    if (moved) {
-      apply(props.block!)
+    if (refilled || moved) {
+      apply(block ?? 0)
     } else if (changedCycle && blocks.length && index >= blocks.length) {
       seek(blocks.length - 1)
     } else if (
-      props.playing &&
-      !previous.playing &&
+      resuming &&
       current &&
-      (current.state !== engine.state ||
-        offset !== elapsed ||
-        Math.abs(clock - blockStart - elapsed) > TIME_EPSILON)
+      (offset !== elapsed || (!previous.playing && current.state !== engine.state))
     ) {
       apply(index, offset)
     } else if (changedCycle && !props.standalone && current && current.state !== engine.state) {
@@ -405,8 +424,15 @@ function createPlayer(initial: AvatarProps) {
       hold(0)
     }
 
-    if (props.playing && (!previous.playing || previous.paused)) {
+    if (leavingCycle && !blocks.length && props.frozenAt === undefined) {
+      props.onElapsedChange?.(0)
+      props.onStateChange?.(selected)
+    }
+
+    // The clock keeps advancing while transitions settle, but block time stays put.
+    if (resuming && current && Math.abs(clock - blockStart - elapsed) > TIME_EPSILON) {
       blockStart = clock - elapsed
+      engine.setPoseTime(elapsed, clock)
     }
 
     // Swap the face with its texture, even when the next animation frame is far away.

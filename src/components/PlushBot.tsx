@@ -1,3 +1,5 @@
+'use client'
+
 import {
   useCallback,
   useEffect,
@@ -18,8 +20,10 @@ import { NOTIF_BLUE } from '../core/decor.js'
 import { inkColor, SHAPE_BY_ID } from '../core/shapes.js'
 import type { GazeScript } from '../core/gaze.js'
 import { ASSET_URLS } from '../plush/assets.js'
+import type { BodyChange, PlushBodyView } from '../plush/body.js'
 import { BALL, GENERIC_PAD, PLUSH_CHARACTER_BY_ID, shapeBody } from '../plush/catalogue.js'
 import type { PlushCharacterId, PlushPad, PlushShapeId, PlushState } from '../plush/catalogue.js'
+import { loadImage } from '../plush/image.js'
 import { PlushLayer } from '../plush/layer.js'
 import {
   EMERGE,
@@ -83,23 +87,32 @@ interface PlushBotProps {
   style?: CSSProperties
 }
 
-interface BodySpec {
+interface BodySpec extends PlushBodyView {
   key: string
   ink: string
   href: (file: string) => string
-  url: string | null
   shape: PlushShapeId
   pads: readonly [PlushPad, PlushPad]
   face: BotExpression | null
 }
 
+interface Change extends BodyChange {
+  before: BodySpec
+  after: BodySpec
+  transition: PlushTransition
+  switched: boolean
+}
+
 const genericPads = [GENERIC_PAD, GENERIC_PAD] as const
 const neutral = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
 
-function view(body: BodySpec) {
+function settled(body: BodySpec, transition: PlushTransition): Change {
   return {
-    url: body.url,
-    radii: SHAPE_BY_ID.get(body.shape)?.radii ?? [],
+    before: body,
+    after: body,
+    transition,
+    startTime: -Infinity,
+    switched: true,
   }
 }
 
@@ -140,6 +153,37 @@ function useTint(url: string, hex: string | null) {
   }
 
   return result?.url === url && result.hex === hex ? result.image : undefined
+}
+
+// Each avatar keeps only its latest request. Body colors can change without reloading the eyes.
+function useImages(files: string[] | null, crossOrigin: 'anonymous' | null = null) {
+  const [loaded, setLoaded] = useState<{ files: string[]; images: HTMLImageElement[] }>()
+  const images = loaded?.files === files ? loaded.images : undefined
+
+  useEffect(() => {
+    if (!files || images || typeof Image === 'undefined') {
+      return
+    }
+
+    let active = true
+
+    void Promise.all(files.map((file) => loadImage(file, crossOrigin))).then(
+      (images) => {
+        if (active) {
+          setLoaded({ files, images })
+        }
+      },
+      () => {
+        // Keep the last complete avatar on failure.
+      },
+    )
+
+    return () => {
+      active = false
+    }
+  }, [files, crossOrigin, images])
+
+  return images
 }
 
 function track(on: boolean): DotsTrack {
@@ -195,6 +239,15 @@ function PlushBot(props: PlushBotProps) {
   const image = useTint(source, character ? null : ink)
   const url = character ? source : image
 
+  const eyePads = character?.pads ?? genericPads
+  const showEyes = state !== 'asleep' && props.eyeScale !== 0
+  const eyeFiles = useMemo(() => {
+    const files = eyePads.flatMap(({ images }) => [images.x, images.y])
+    return Array.from(new Set(files), href)
+  }, [eyePads, href])
+
+  const eyes = useImages(showEyes ? eyeFiles : null)
+
   const requested = useMemo<BodySpec>(
     () => ({
       key: `${ink}|${source}`,
@@ -202,10 +255,11 @@ function PlushBot(props: PlushBotProps) {
       href,
       url: url ?? null,
       shape,
-      pads: character?.pads ?? genericPads,
+      radii: SHAPE_BY_ID.get(shape)?.radii ?? [],
+      pads: eyePads,
       face: character?.face ?? null,
     }),
-    [character, ink, href, shape, source, url],
+    [character, ink, href, shape, source, url, eyePads],
   )
 
   const context = useRef<BotLayerContext | null>(null)
@@ -214,67 +268,64 @@ function PlushBot(props: PlushBotProps) {
     context.current = ctx
   }, [])
 
-  const [change, setChange] = useState(() => ({
-    before: requested,
-    after: requested,
-    transition,
-    startTime: -Infinity,
-  }))
-
-  const [switched, setSwitched] = useState(true)
-  const body = switched ? change.after : change.before
-  const padHref = body.href
+  const [change, setChange] = useState(() => settled(requested, transition))
+  const body = change.switched ? change.after : change.before
   const [failed, setFailed] = useState<BodySpec>()
   const fallback = failed === change.after || (url === null && !change.after.url)
   const dot = useTint(body.href(BALL), !fallback && state === 'thinking' ? body.ink : null)
   const notif = useTint(body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null)
 
-  // Keep the old face until the visible side changes. While a transition is running
-  // the latest request waits, superseding any intermediate colors or characters.
-  useLayoutEffect(() => {
-    if (!url || (change.after.key === requested.key && change.after.url === url)) {
-      return
+  // Only a live warp needs CORS access to both bodies. The initial SVG and frozen
+  // previews can display ordinary cross-origin images without reading their pixels.
+  const mode = frozen || fallback || !change.after.url ? 'cut' : transition
+  const warp = mode === 'warp'
+  const retry = failed === change.after && !!change.after.crossOrigin && (frozen || transition !== 'warp')
+  const replacing = requested.key !== change.after.key || requested.url !== change.after.url || retry
+  const bodyFiles = useMemo(() => {
+    if (!replacing || !url || !change.after.url) {
+      return null
     }
 
+    return warp ? [change.after.url, url] : [url]
+  }, [replacing, change.after.url, url, warp])
+
+  const bodies = useImages(bodyFiles, warp ? 'anonymous' : null)
+  const waitingForEyes = showEyes && !eyes
+  const prepared = replacing && !!url && (!bodyFiles || (!!bodies && !waitingForEyes))
+
+  // If eyes become visible mid-flip, keep the original avatar until the new eyes decode.
+  const restart = !change.switched && !replacing && waitingForEyes
+
+  useLayoutEffect(() => {
     const ctx = context.current
 
-    if (!ctx || frozen || fallback || !change.after.url || transition === 'cut') {
-      setChange({
-        before: requested,
-        after: requested,
-        transition,
-        startTime: -Infinity,
-      })
-
-      setSwitched(true)
-    } else if (change.startTime === -Infinity) {
-      ctx.hold(DURATION[transition])
-
-      setChange({
-        before: change.after,
-        after: requested,
-        transition,
-        startTime: ctx.clock(),
-      })
-
-      setSwitched(transitionFrame(transition, 0).switched)
+    if (ctx && restart) {
+      setChange(settled(change.before, change.transition))
+    } else if (prepared) {
+      if (!ctx || mode === 'cut') {
+        setChange(settled(requested, mode))
+      } else if (change.startTime === -Infinity) {
+        ctx.hold(DURATION[mode])
+        setChange({
+          before: change.after,
+          after: mode === 'warp' ? { ...requested, crossOrigin: 'anonymous' } : requested,
+          textures: mode === 'warp' && bodies ? { before: bodies[0]!, after: bodies[1]! } : undefined,
+          transition: mode,
+          startTime: ctx.clock(),
+          switched: transitionFrame(mode, 0).switched,
+        })
+      }
     }
-  }, [url, requested, change, frozen, fallback, transition])
+  }, [change, requested, mode, restart, prepared, bodies])
 
   const step = useCallback(({ switched, finished }: { switched: boolean; finished: boolean }) => {
-    setSwitched(switched)
+    setChange((current) => {
+      if (finished && current.startTime !== -Infinity) {
+        return settled(current.after, current.transition)
+      }
 
-    if (finished) {
-      setChange((p) =>
-        p.startTime === -Infinity
-          ? p
-          : {
-              ...p,
-              before: p.after,
-              startTime: -Infinity,
-            },
-      )
-    }
+      return current.switched === switched ? current : { ...current, switched }
+    })
   }, [])
 
   const base = body.face ?? neutral
@@ -293,27 +344,8 @@ function PlushBot(props: PlushBotProps) {
     [state, body.pads, base],
   )
 
-  const preloadEyes = Boolean(body.url) && !fallback && state !== 'asleep' && props.eyeScale !== 0
-
-  useEffect(() => {
-    if (!preloadEyes || typeof Image === 'undefined') {
-      return
-    }
-
-    const files = new Set(body.pads.flatMap(({ images }) => [images.x, images.y]))
-    const images = Array.from(files, (file) => {
-      const image = new Image()
-      image.src = padHref(file)
-
-      return image
-    })
-
-    return () => {
-      images.length = 0
-    }
-  }, [body.pads, padHref, preloadEyes])
-
-  const previous = useRef(state)
+  // Remounting a live failed avatar replays its shake. A frozen preview stays still.
+  const previous = useRef<PlushState | undefined>(state === 'failed' && !frozen ? undefined : state)
   const lastLook = useRef<Look>(lookOf(state))
   const [gaze, setGaze] = useState<GazeScript>(() => () => lookOf(state))
   const frozenGaze = useCallback(() => lookOf(state), [state])
@@ -338,7 +370,7 @@ function PlushBot(props: PlushBotProps) {
       // Resume from the selected face without replaying an old entrance.
       lastLook.current = lookOf(state)
       setPadFade(NO_PAD_FADE)
-    } else if ((before === 'failed') !== (state === 'failed')) {
+    } else if (before !== undefined && (before === 'failed') !== (state === 'failed')) {
       const from = before === 'failed' ? failedPads(body.pads, base) : body.pads
       setPadFade((fade) => padFadeToggle(fade, from, t))
     }
@@ -353,15 +385,6 @@ function PlushBot(props: PlushBotProps) {
     ctx.hold(Math.max(morphOf(state), state === 'failed' ? SHAKE : 0, EMERGE, BotEngine.SHAPE_MORPH))
   }, [state, frozen, frozenGaze, body.pads, base, assetsReady])
 
-  const visible = useMemo(
-    () => ({
-      before: view(change.before),
-      after: view(change.after),
-      startTime: change.startTime,
-    }),
-    [change],
-  )
-
   function renderLayer(ctx: BotLayerContext) {
     if (!assetsReady) {
       return null
@@ -374,7 +397,7 @@ function PlushBot(props: PlushBotProps) {
         onImageError={() => setFailed(body)}
         context={ctx}
         onReady={ready}
-        change={visible}
+        change={change}
         transition={change.transition}
         frozen={frozen}
         onStep={step}
@@ -382,7 +405,7 @@ function PlushBot(props: PlushBotProps) {
         pads={pads}
         eyeScale={props.eyeScale}
         padFade={frozen ? NO_PAD_FADE : padFade}
-        padHref={padHref}
+        padHref={body.href}
         dot={dot ?? null}
         notif={notif ?? null}
         dots={frozen ? track(state === 'thinking') : dots}

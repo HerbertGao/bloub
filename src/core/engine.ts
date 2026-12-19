@@ -401,6 +401,11 @@ class BotEngine {
     this.blinkAt = -Infinity
   }
 
+  /** Set the current pose's elapsed seconds at `now` without restarting its entry transition. */
+  setPoseTime(elapsed: number, now: number) {
+    this.posePhase = elapsed - (now - this.tCur)
+  }
+
   private origin(now: number, shape: readonly number[], expr: BotExpression): Pose | null {
     if (this.frozenStart) {
       return this.frozenStart

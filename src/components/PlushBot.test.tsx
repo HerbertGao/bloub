@@ -26,7 +26,18 @@ function eyesHidden(host: HTMLElement) {
   return eyePads.every((i) => i.closest('[visibility="hidden"]') !== null)
 }
 
-function mountPlush() {
+function pendingImage<T = void>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((finish) => {
+    resolve = finish
+  })
+
+  return { promise, resolve }
+}
+
+function mountPlush(
+  loadTexture: (url: string, crossOrigin: string | null) => Promise<void> = async () => {},
+) {
   const host = document.createElement('div')
   const root = createRoot(host)
   const images: string[] = []
@@ -45,8 +56,13 @@ function mountPlush() {
   vi.stubGlobal(
     'Image',
     class {
+      onload!: () => void
+      onerror!: () => void
+      crossOrigin: string | null = null
+
       set src(url: string) {
         images.push(url)
+        void loadTexture(url, this.crossOrigin).then(this.onload, this.onerror)
       }
     },
   )
@@ -128,18 +144,14 @@ describe('plush body', () => {
 
   it('reveals the eyes only when the tinted body is ready', async () => {
     const bot = mountPlush()
-    let finish!: (url: string) => void
-    bot.load.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve
-      }),
-    )
+    const tint = pendingImage<string>()
+    bot.load.mockReturnValueOnce(tint.promise)
 
     await bot.render({ shape: 'circle', color: '#3b93f0', frozenAt: 0 })
     expect(bot.body()).toBeNull()
     expect(eyesHidden(bot.host)).toBe(true)
 
-    await act(async () => finish('/tinted.webp'))
+    await act(async () => tint.resolve('/tinted.webp'))
     expect(bot.body()?.getAttribute('href')).toBe('/tinted.webp')
     expect(eyesHidden(bot.host)).toBe(false)
   })
@@ -181,6 +193,101 @@ describe('plush body', () => {
 })
 
 describe('plush asset changes', () => {
+  it.each([
+    ['flip', 'vita-body'],
+    ['flip', 'vita-eye1-x'],
+    ['warp', 'nexo-body'],
+  ] as const)('keeps the whole avatar during %s until %s loads', async (transition, texture) => {
+    const pending = pendingImage()
+    const load = vi.fn(async (url: string) => {
+      if (url.endsWith(`${texture}.webp`)) {
+        await pending.promise
+      }
+    })
+    const bot = mountPlush(load)
+    await bot.render({ character: 'nexo' })
+    await bot.advance()
+    await bot.render({ character: 'vita', transition })
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('nexo-body')
+    expect(bot.host.querySelector('svg svg image')?.getAttribute('href')).toContain('nexo-eye')
+
+    await act(async () => pending.resolve())
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('vita-body')
+    expect(bot.host.querySelector('svg svg image')?.getAttribute('href')).toContain('vita-eye')
+
+    if (transition === 'warp') {
+      expect(load).toHaveBeenCalledWith('/avatars/vita-body.webp', 'anonymous')
+      expect(bot.body()?.getAttribute('crossorigin')).toBe('anonymous')
+    }
+  })
+
+  it('uses ordinary SVG requests for frozen previews and recovers from a blocked warp', async () => {
+    const bot = mountPlush(async (_, crossOrigin) => {
+      if (crossOrigin) {
+        throw new Error('CORS denied')
+      }
+    })
+
+    await bot.render({ character: 'nexo', transition: 'warp', frozenAt: 0 })
+    expect(bot.body()?.hasAttribute('crossorigin')).toBe(false)
+    await bot.render({ character: 'vita', transition: 'warp' })
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('nexo-body')
+    await bot.render({ character: 'vita', transition: 'flip' })
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('vita-body')
+  })
+
+  it.each(['queued', 'flipping'])('waits for eyes enabled while a replacement is %s', async (phase) => {
+    const pending = pendingImage()
+    const bot = mountPlush(async (url) => {
+      if (url.includes('vita-eye')) {
+        await pending.promise
+      }
+    })
+
+    await bot.render({ character: 'nexo' })
+
+    if (phase === 'queued') {
+      await bot.render({ character: 'malu' })
+      await bot.advance(8)
+    }
+
+    await bot.render({ character: 'vita', eyeScale: 0 })
+    await bot.advance(6)
+    expect(bot.images.some((file) => file.includes('vita-eye'))).toBe(false)
+    await bot.render({ character: 'vita' })
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain(phase === 'queued' ? 'malu-body' : 'nexo-body')
+    await act(async () => pending.resolve())
+    await bot.advance()
+    expect(bot.body()?.getAttribute('href')).toContain('vita-body')
+  })
+
+  it('ignores failed and superseded textures while frozen', async () => {
+    const pending = pendingImage()
+    const bot = mountPlush(async (url) => {
+      if (url.includes('vita-body')) {
+        throw new Error('missing body')
+      }
+
+      if (url.includes('cloe-body')) {
+        await pending.promise
+      }
+    })
+
+    await bot.render({ character: 'nexo', frozenAt: 0 })
+    await bot.render({ character: 'vita', frozenAt: 0 })
+    expect(bot.body()?.getAttribute('href')).toContain('nexo-body')
+    await bot.render({ character: 'cloe', frozenAt: 0 })
+    expect(bot.body()?.getAttribute('href')).toContain('nexo-body')
+    await bot.render({ character: 'fred', frozenAt: 0 })
+    await act(async () => pending.resolve())
+    expect(bot.body()?.getAttribute('href')).toContain('fred-body')
+  })
+
   it('finishes a paused transition with the original effect and accepts another request', async () => {
     const bot = mountPlush()
     await bot.render({ color: 'red' })
@@ -207,6 +314,7 @@ describe('plush asset changes', () => {
     expect(bot.running()).toBe(true)
     await bot.advance()
     expect(bot.body()?.getAttribute('href')).toContain('#3b93f0')
+    expect(bot.images.filter((url) => url.includes('fred-eye'))).toHaveLength(2)
   })
 
   it('cuts to the new face immediately without restarting the avatar clock', async () => {
@@ -351,6 +459,19 @@ describe('plush asset changes', () => {
 })
 
 describe('plush freeze recovery', () => {
+  it('plays the failed shake on mount and keeps frozen previews still', async () => {
+    const bot = mountPlush()
+    const props = { character: 'nexo', state: 'failed' } as const
+    const eye = () => bot.host.querySelector('g[transform*="matrix"]')?.getAttribute('transform')
+    await bot.render(props)
+    await bot.advance(26)
+    const shaking = eye()
+    expect(bot.running()).toBe(true)
+    await bot.render({ ...props, frozenAt: 0.5 })
+    expect(eye()).not.toBe(shaking)
+    expect(bot.running()).toBe(false)
+  })
+
   it('keeps the settled gaze when leaving a preview', async () => {
     const bot = mountPlush()
     await bot.render({ character: 'vita' })
