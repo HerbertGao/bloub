@@ -80,6 +80,10 @@ function overflow(state: StateId, radii: readonly number[], expr: (typeof EXPRES
 
   for (let i = 0; i < SAMPLE_TIMES; i++) {
     const f = e.sample(i * STEP_SIZE)
+    if (f.eyes.length !== 2) {
+      throw new Error(`Missing eye in ${state}/${expr?.id ?? 'pose'} at ${i * STEP_SIZE}s`)
+    }
+
     const body = bodyContour(f.bodyPath)
 
     for (const eye of f.eyes) {
@@ -96,35 +100,32 @@ function overflow(state: StateId, radii: readonly number[], expr: (typeof EXPRES
   return maxChange
 }
 
-const BASE_STATES = STATES.filter((s) => s.baseBody).map((s) => s.id)
+// Fixed poses only need one override to check that the supplied face is ignored.
+const BASE_STATES = STATES.filter((s) => s.baseBody).map(({ id, baseFace }) => ({
+  id,
+  faces: baseFace ? [null, ...EXPRESSIONS] : [null, SCARED],
+}))
 
 const MEASURED_STATES = STATES.filter((s) => !s.baseBody).map((s) => s.id)
 
 describe('custom body shapes', () => {
   it('contain both eyes for every shape', () => {
-    const outliers: string[] = []
-
-    for (const state of BASE_STATES) {
-      for (const bodyShape of SHAPES) {
-        for (const expr of [null, ...EXPRESSIONS]) {
-          const result = overflow(state, bodyShape.radii, expr)
-
-          if (result > 0.05) {
-            outliers.push(`${state}/${bodyShape.id}/${expr?.id ?? 'pose'} ${result.toFixed(1)}`)
-          }
+    for (const { id, faces } of BASE_STATES) {
+      for (const shape of SHAPES) {
+        for (const face of faces) {
+          const label = `${id}/${shape.id}/${face?.id ?? 'pose'}`
+          expect(overflow(id, shape.radii, face), label).toBeLessThanOrEqual(0.05)
         }
       }
     }
-
-    expect(outliers).toEqual([])
   }, 30_000)
 
   it('render the default circle identically with or without an explicit shape', () => {
     expect(DEFAULT_SHAPE).toBe('circle')
     const circle = SHAPE_BY_ID.get('circle')!.radii
 
-    for (const state of BASE_STATES) {
-      for (const expr of [null, ...EXPRESSIONS]) {
+    for (const { id: state, faces } of BASE_STATES) {
+      for (const expr of faces) {
         const customized = new BotEngine(R, state, circle, expr).sample(1)
         const baseline = new BotEngine(R, state, null, expr).sample(1)
         expect(customized.eyes, `${state}/${expr?.id ?? 'pose'}`).toEqual(baseline.eyes)
@@ -135,13 +136,15 @@ describe('custom body shapes', () => {
   })
 
   it('preserve states with measured silhouettes', () => {
+    expect(MEASURED_STATES).toEqual(expect.arrayContaining(['exclaim', 'alert', 'sleep', 'egg', 'hexagon']))
+
     for (const state of MEASURED_STATES) {
-      const nu = new BotEngine(R, state, null, null).sample(1)
+      const baseline = new BotEngine(R, state).sample(1)
 
       for (const bodyShape of SHAPES) {
         const custom = new BotEngine(R, state, bodyShape.radii, null).sample(1)
-        expect(custom.eyes, `${state}/${bodyShape.id}`).toEqual(nu.eyes)
-        expect(custom.bodyPath).toBe(nu.bodyPath)
+        expect(custom.eyes, `${state}/${bodyShape.id}`).toEqual(baseline.eyes)
+        expect(custom.bodyPath).toBe(baseline.bodyPath)
       }
     }
   })
@@ -159,110 +162,66 @@ describe('custom body shapes', () => {
   })
 
   it('avoid oscillating corrections', () => {
-    const timeStep = 1 / 60
-
-    function trajectory(built: () => BotEngine, duration = BotEngine.SHAPE_MORPH) {
-      const e = built()
-      const out: Array<Array<{ x: number; y: number }>> = []
-
-      for (let t = 0; t <= duration + timeStep; t += timeStep) {
-        out.push(
-          e.sample(t).eyes.map((eye) => {
-            const [, , , , x, y] = eye.coefficients
-
-            return { x, y }
-          }),
-        )
-      }
-
-      return out
-    }
-
-    function reversals(series: Array<Array<{ x: number; y: number }>>) {
-      let n = 0
+    function reversals(engine: BotEngine, duration = BotEngine.SHAPE_MORPH) {
+      const velocity = [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ]
+      let previous = engine.sample(0).eyes
+      let count = 0
       let amplitude = 0
-      const eyes = Math.min(...series.map((f) => f.length))
 
-      for (let j = 0; j < eyes; j++) {
-        let px = 0
-        let py = 0
+      for (let t = 1 / 60; t <= duration + 1 / 60; t += 1 / 60) {
+        const eyes = engine.sample(t).eyes
 
-        for (let i = 1; i < series.length; i++) {
-          const dx = series[i]![j]!.x - series[i - 1]![j]!.x
-          const dy = series[i]![j]!.y - series[i - 1]![j]!.y
-          const len = Math.hypot(dx, dy)
+        for (const [i, eye] of eyes.entries()) {
+          const before = previous[i]!.coefficients
+          const dx = eye.coefficients[4] - before[4]
+          const dy = eye.coefficients[5] - before[5]
+          const distance = Math.hypot(dx, dy)
 
-          if (len <= 0.05) {
+          if (distance <= 0.05) {
             continue
           }
 
-          if ((px || py) && dx * px + dy * py < 0) {
-            n++
-            amplitude = Math.max(amplitude, len)
+          const last = velocity[i]!
+          if (dx * last.x + dy * last.y < 0) {
+            count++
+            amplitude = Math.max(amplitude, distance)
           }
 
-          px = dx
-          py = dy
+          velocity[i] = { x: dx, y: dy }
         }
+
+        previous = eyes
       }
 
-      return { n, amplitude }
+      return { count, amplitude }
     }
 
-    const circle = SHAPE_BY_ID.get('circle')!.radii
+    const rest = reversals(new BotEngine(), 3).count
+    const morph = reversals(new BotEngine()).count
 
-    function shapeMorph(radii: readonly number[]) {
-      return reversals(
-        trajectory(() => {
-          const e = new BotEngine(R, 'idle', circle, null)
-          e.setShape(radii, 0)
-
-          return e
-        }),
-      )
-    }
-
-    function atRest(radii: readonly number[]) {
-      return reversals(trajectory(() => new BotEngine(R, 'idle', radii, null), 3))
-    }
-
-    function expressionMorphs(radii: readonly number[]) {
-      return EXPRESSIONS.map((expr) =>
-        reversals(
-          trajectory(() => {
-            const e = new BotEngine(R, 'idle', radii, EXPRESSIONS[0]!)
-            e.setExpression(expr, 0)
-
-            return e
-          }),
-        ),
-      ).reduce(
-        (a, b) => ({
-          n: a.n + b.n,
-          amplitude: Math.max(a.amplitude, b.amplitude),
-        }),
-        {
-          n: 0,
-          amplitude: 0,
-        },
-      )
-    }
-
-    expect(expressionMorphs(circle).n, 'circle : expression transitions').toBe(0)
-
-    for (const bodyShape of SHAPES) {
-      expect(atRest(bodyShape.radii).n, `${bodyShape.id} drift at rest`).toBeLessThanOrEqual(
-        atRest(circle).n + 1,
+    for (const { id, radii } of SHAPES) {
+      expect(reversals(new BotEngine(R, 'idle', radii), 3).count, `${id} drift`).toBeLessThanOrEqual(
+        rest + 1,
       )
 
-      expect(shapeMorph(bodyShape.radii).n, `morph to ${bodyShape.id}`).toBeLessThanOrEqual(
-        shapeMorph(circle).n + 1,
-      )
+      const engine = new BotEngine()
+      engine.setShape(radii, 0)
+      expect(reversals(engine).count, `morph to ${id}`).toBeLessThanOrEqual(morph + 1)
 
-      expect(
-        expressionMorphs(bodyShape.radii).amplitude,
-        `${bodyShape.id} : expression transitions`,
-      ).toBeLessThan(14)
+      for (const expression of EXPRESSIONS) {
+        const face = new BotEngine(R, 'idle', radii, NEUTRAL)
+        face.setExpression(expression, 0)
+        const result = reversals(face)
+        const label = `${id}/${expression.id}`
+        expect(result.amplitude, label).toBeLessThan(14)
+
+        if (id === 'circle') {
+          expect(result.count, label).toBe(0)
+        }
+      }
     }
   })
 

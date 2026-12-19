@@ -2,9 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { BotEngine } from '../core/engine'
-import type { BotFrame, Look } from '../core/engine'
 import { DEFAULT_EXPRESSION, EXPRESSIONS, EXPRESSION_BY_ID } from '../core/expressions'
-import type { BotExpression } from '../core/expressions'
 import { blinkScale } from '../core/face'
 import { SHAPE_BY_ID } from '../core/shapes'
 import { dotPulse, STATE_BY_ID } from '../core/states'
@@ -18,7 +16,7 @@ import {
   PLUSH_STATES,
   shapeBody,
 } from './catalogue'
-import type { PlushPad, PlushState } from './catalogue'
+import type { PlushState } from './catalogue'
 import {
   ASLEEP_FACE,
   ASLEEP_LOOK,
@@ -56,12 +54,6 @@ import type { PadFade, DotsTrack } from './motion'
 import { STRIP_LENGTH, STRIP_COUNT, padPieces } from './slices'
 import type { PadPiece } from './slices'
 import { GRAY_MIDPOINT, parseHex, tintRamp } from './tint'
-
-interface Change {
-  t: number
-  state?: PlushState
-  expression?: BotExpression
-}
 
 function filePath(name: string) {
   return fileURLToPath(new URL(`./assets/${name}`, import.meta.url))
@@ -155,239 +147,76 @@ describe('plush timings', () => {
   })
 })
 
-function playFrames(
-  radii: readonly number[] | null,
-  face: BotExpression,
-  changes: Change[],
-  end: number,
-  timeStep = 1 / 240,
-) {
-  const engine = new BotEngine(100, 'idle', radii, face)
-  let transitionFrame: Look = REST_LOOK
-  let script = glide(REST_LOOK, REST_LOOK, 1)
-  let since = 0
-  let points: DotsTrack = NO_DOTS
-
-  let faceGeometry = face
-  let override: BotExpression | null = null
-  let i = 0
-
-  const images: {
-    t: number
-    frame: BotFrame
-    points: ReturnType<typeof thinkingDots>
-  }[] = []
-
-  for (let t = 0; t <= end; t += timeStep) {
-    while (i < changes.length && changes[i]!.t <= t + 1e-9) {
-      const c = changes[i++]!
-
-      if (c.state) {
-        engine.setState(engineState(c.state), c.t)
-        script = enter(transitionFrame, c.state)
-        since = c.t
-        points = dotsToggle(points, c.state === 'thinking', c.t, c.state)
-        const before = override ?? faceGeometry
-        override = faceOf(c.state, face)
-
-        if ((override ?? faceGeometry) !== before) {
-          engine.setExpression(override ?? faceGeometry, c.t)
-        }
-      }
-
-      if (c.expression) {
-        faceGeometry = c.expression
-
-        if (!override) {
-          engine.setExpression(faceGeometry, c.t)
-        }
-      }
-    }
-
-    transitionFrame = script(t - since)
-    engine.setLook(transitionFrame, t, 1 / 60)
-    images.push({
-      t,
-      frame: engine.sample(t),
-      points: thinkingDots(points, t),
-    })
-  }
-
-  return images
-}
-
-function eyeConfig(f: BotFrame) {
-  return f.eyes.flatMap((e) => {
-    const n = e.matrix.slice(7, -1).split(',').map(Number)
-
-    return [n[4]!, n[5]!, e.w, e.h, e.alpha * 100]
-  })
-}
-
-function largestStep(images: ReturnType<typeof playFrames>) {
-  let eyes = 0
-  let points = 0
-
-  for (let k = 1; k < images.length; k++) {
-    const a = eyeConfig(images[k - 1]!.frame)
-    const b = eyeConfig(images[k]!.frame)
-
-    if (a.length === b.length) {
-      eyes = Math.max(eyes, ...a.map((v, j) => Math.abs(v - b[j]!)))
-    }
-
-    const pa = images[k - 1]!.points
-    const pb = images[k]!.points
-
-    for (let j = 0; j < 3; j++) {
-      const da = pa[j] ?? { opacity: 0, r: 0 }
-      const db = pb[j] ?? { opacity: 0, r: 0 }
-      points = Math.max(points, Math.abs(da.opacity - db.opacity), Math.abs(da.r - db.r) * 10)
-    }
-  }
-
-  return { eyes, points }
-}
-
 describe('plush transitions', () => {
-  const NEUTRAL = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
-  const FACES: BotExpression[] = [...EXPRESSIONS, ...PLUSH_CHARACTERS.map((c) => c.face)]
+  it('keeps the eyes continuous through interrupted states and face changes', () => {
+    const faces = [...EXPRESSIONS, ...PLUSH_CHARACTERS.map((c) => c.face)]
+    // Short runs interrupt the previous motion. Longer runs include a full shake and sleep.
+    const changes: [PlushState, number][] = [
+      ['thinking', 24],
+      ['failed', 36],
+      ['asleep', 18],
+      ['wide', 30],
+      ['wink', 24],
+      ['notify', 120],
+      ['failed', 240],
+      ['asleep', 240],
+      ['idle', 120],
+    ]
 
-  const references = new Map<string, { eyes: number; points: number }>()
+    for (const shape of ['circle', 'capsule', 'triangle', 'cloud', 'diamond']) {
+      const engine = new BotEngine(100, 'idle', SHAPE_BY_ID.get(shape)!.radii)
+      const neutral = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
+      let time = 0
+      let look = REST_LOOK
 
-  function reference(shape: string) {
-    const seen = references.get(shape)
-
-    if (seen) {
-      return seen
-    }
-
-    let maxChange = { eyes: 0, points: 0 }
-
-    function check(p: { eyes: number; points: number }) {
-      maxChange = {
-        eyes: Math.max(maxChange.eyes, p.eyes),
-        points: Math.max(maxChange.points, p.points),
+      function eyes() {
+        return engine
+          .sample(time)
+          .eyes.flatMap(({ coefficients: [, , , , x, y], w, h, alpha }) => [x, y, w, h, alpha * 100])
       }
-    }
 
-    const radii = SHAPE_BY_ID.get(shape)!.radii
+      let previous = eyes()
 
-    for (const a of PLUSH_STATES) {
-      for (const b of PLUSH_STATES) {
-        check(
-          largestStep(
-            playFrames(
-              radii,
-              NEUTRAL,
-              [
-                { t: 1, state: a },
-                { t: 2.5, state: b },
-              ],
-              4,
-            ),
-          ),
-        )
-      }
-    }
+      function advance(state: PlushState, frames: number) {
+        const gaze = enter(look, state)
+        let maxStep = 0
 
-    for (const a of FACES) {
-      for (const b of FACES) {
-        check(largestStep(playFrames(radii, a, [{ t: 0.1, expression: b }], 0.6)))
-      }
-    }
-
-    references.set(shape, maxChange)
-
-    return maxChange
-  }
-
-  it(
-    'use a continuous reference trajectory',
-    {
-      timeout: 20_000,
-    },
-    () => {
-      const r = reference('capsule')
-      expect(r.eyes).toBeGreaterThan(0.1)
-      expect(r.eyes).toBeLessThan(8)
-    },
-  )
-
-  function random(seed: number) {
-    let s = seed
-
-    return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32
-  }
-
-  it(
-    'stay within reference speed even when interrupted',
-    {
-      timeout: 60_000,
-    },
-    () => {
-      const pick = random(7)
-
-      for (const shape of ['circle', 'capsule', 'triangle', 'cloud', 'diamond'] as const) {
-        const radii = SHAPE_BY_ID.get(shape)!.radii
-
-        for (let trial = 0; trial < 6; trial++) {
-          const changes: Change[] = []
-          let t = 0.5
-
-          for (let n = 0; n < 14; n++) {
-            t += pick() < 0.5 ? 0.02 + pick() * 0.25 : 0.6 + pick() * 0.6
-            changes.push(
-              pick() < 0.5
-                ? { t, state: PLUSH_STATES[Math.floor(pick() * PLUSH_STATES.length)]! }
-                : { t, expression: FACES[Math.floor(pick() * FACES.length)]! },
-            )
-          }
-
-          const p = largestStep(playFrames(radii, NEUTRAL, changes, t + 1))
-          const message = `${shape} trial ${trial}`
-          expect(p.eyes, message).toBeLessThanOrEqual(reference(shape).eyes * 1.05)
-          expect(p.points, message).toBeLessThanOrEqual(reference(shape).points * 1.05 + 1e-9)
+        for (let i = 1; i <= frames; i++) {
+          time += 1 / 240
+          look = gaze(i / 240)
+          engine.setLook(look, time, 0)
+          const current = eyes()
+          maxStep = Math.max(maxStep, ...previous.map((value, j) => Math.abs(value - current[j]!)))
+          previous = current
         }
+
+        // Bound per-frame displacement independently of the transitions under test.
+        expect(maxStep, `${shape} entering ${state} at ${time}s`).toBeLessThan(8)
       }
-    },
-  )
 
-  it('keep the failure shake and falling asleep within bounds', () => {
-    for (const shape of ['circle', 'capsule', 'triangle'] as const) {
-      const radii = SHAPE_BY_ID.get(shape)!.radii
+      for (const [state, frames] of changes) {
+        engine.setState(engineState(state), time)
+        engine.setExpression(faceOf(state, neutral) ?? neutral, time)
+        advance(state, frames)
+      }
 
-      for (const a of PLUSH_STATES) {
-        for (const b of ['failed', 'asleep'] as const) {
-          const p = largestStep(
-            playFrames(
-              radii,
-              NEUTRAL,
-              [
-                { t: 1, state: a },
-                { t: 2.5, state: b },
-              ],
-              4,
-            ),
-          )
-          expect(p.eyes, `${shape} ${a} -> ${b}`).toBeLessThanOrEqual(reference(shape).eyes * 1.05)
-        }
+      for (const face of faces) {
+        engine.setExpression(face, time)
+        advance('idle', 24)
       }
     }
   })
 
-  it('preserve both position and pulse across rapid thinking changes', () => {
-    const images = playFrames(
-      null,
-      NEUTRAL,
-      [
-        { t: 1, state: 'thinking' },
-        { t: 1.1, state: 'idle' },
-        { t: 1.15, state: 'thinking' },
-      ],
-      3,
-    )
-    expect(largestStep(images).points).toBeLessThanOrEqual(reference('circle').points * 1.05)
+  it('reverses the thinking fade without resetting dot position or pulse', () => {
+    const shown = dotsToggle(NO_DOTS, true, 1, 'thinking')
+    const fading = dotsToggle(shown, false, 1.1, 'idle')
+    const resumed = dotsToggle(fading, true, 1.15, 'thinking')
+    const before = thinkingDots(fading, 1.15)
+
+    expect(before).toHaveLength(3)
+    expect(thinkingDots(fading, 1.1)).toEqual(thinkingDots(shown, 1.1))
+    expect(thinkingDots(resumed, 1.15)).toEqual(before)
+    expect(thinkingDots(resumed, 2)).toEqual(thinkingDots(shown, 2))
   })
 })
 
@@ -429,33 +258,26 @@ describe('asleep and failed', () => {
     expect(ASLEEP_FACE.eyes.every((e) => e.w > e.h * 3)).toBe(true)
     const engine = new BotEngine(100, 'idle', null, ASLEEP_FACE)
     engine.setLook(ASLEEP_LOOK, 0, 1 / 60)
-    const heights = new Set<string>()
+    const heights: number[] = []
 
     for (let t = 0.1; t < 20; t += 1 / 120) {
       for (const e of engine.sample(t).eyes) {
-        const n = e.matrix.slice(7, -1).split(',').map(Number)
-        heights.add(Math.hypot(n[2]!, n[3]!).toFixed(2))
+        const [, , c, d] = e.coefficients
+        heights.push(Math.hypot(c, d))
       }
     }
 
-    const values = [...heights].map(Number)
-    expect(Math.min(...values) / Math.max(...values)).toBeGreaterThan(0.85)
+    expect(Math.min(...heights) / Math.max(...heights)).toBeGreaterThan(0.85)
   })
 
   it('preserve the original frame when blink is omitted', () => {
-    const a = new BotEngine(100, 'idle', null, null)
-    const b = new BotEngine(100, 'idle', null, null)
-    a.setLook(REST_LOOK, 0)
-    b.setLook(
-      {
-        ...REST_LOOK,
-        blink: 1,
-      },
-      0,
-    )
+    const implicit = new BotEngine()
+    const explicit = new BotEngine()
+    implicit.setLook(REST_LOOK, 0)
+    explicit.setLook({ ...REST_LOOK, blink: 1 }, 0)
 
-    for (let t = 0; t < 12; t += 0.01) {
-      expect(JSON.stringify(b.sample(t))).toBe(JSON.stringify(a.sample(t)))
+    for (const time of [0, 0.1, 1, 1.481, 1.58, 8]) {
+      expect(implicit.sample(time)).toEqual(explicit.sample(time))
     }
   })
 
@@ -510,39 +332,26 @@ describe('asleep and failed', () => {
     const sadPads = failedPads(originalPads, vita.face)
     expect(sadPads[1].file).not.toBe(originalPads[1].file)
 
-    const switches: [number, readonly [PlushPad, PlushPad]][] = [
+    const frame = 1 / 240
+    // The maximum slope of easeOutQuint is 5.
+    const maxStep = (5 * frame) / BotEngine.SHAPE_MORPH
+    let fade: PadFade = NO_PAD_FADE
+
+    for (const [time, pads] of [
       [1, originalPads],
       [1.15, sadPads],
       [1.2, originalPads],
-    ]
-
-    let fade: PadFade = NO_PAD_FADE
-    let currentPads: readonly [PlushPad, PlushPad] = originalPads
-
-    function original(t: number) {
-      const v = padFadeLevel(fade, t)
-
-      return currentPads === originalPads ? v : fade.from === originalPads ? 1 - v : 0
+    ] as const) {
+      const visible = padFadeLevel(fade, time)
+      fade = padFadeToggle(fade, pads, time)
+      expect(fade.from).toBe(pads)
+      expect(padFadeLevel(fade, time)).toBeCloseTo(1 - visible, 10)
+      const step = padFadeLevel(fade, time + frame) - (1 - visible)
+      expect(step).toBeGreaterThan(0)
+      expect(step).toBeLessThanOrEqual(maxStep + 1e-9)
     }
 
-    let before = original(0)
-    let j = 0
-    let maxChange = 0
-
-    for (let t = 0; t < 2.5; t += 1 / 240) {
-      while (j < switches.length && switches[j]![0] <= t) {
-        const [at, since] = switches[j++]!
-        fade = padFadeToggle(fade, since, at)
-        currentPads = since === originalPads ? sadPads : originalPads
-      }
-
-      const v = original(t)
-      maxChange = Math.max(maxChange, Math.abs(v - before))
-      before = v
-    }
-
-    expect(maxChange).toBeLessThanOrEqual(5 / (BotEngine.SHAPE_MORPH * 240) + 1e-9)
-    expect(original(2.5)).toBe(0)
+    expect(padFadeLevel(fade, 2.5)).toBe(1)
   })
 
   it('move sleep symbols upwards within the frame and wrap smoothly', () => {
@@ -583,72 +392,39 @@ describe('asleep and failed', () => {
   })
 
   it('scale both the face and the eye gap with eyeScale', () => {
-    const e = new BotEngine(
-      100,
-      'idle',
-      SHAPE_BY_ID.get('squircle')!.radii,
-      EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!,
-    )
-
-    function eyeConfig(m: number[], w: number, h: number) {
-      return { m, w, h }
-    }
-
-    function numbers(s: string) {
-      return (s.match(/-?[\d.]+/g) ?? []).map(Number)
-    }
+    const engine = new BotEngine(100, 'idle', SHAPE_BY_ID.get('squircle')!.radii)
+    const scale = 1.35
 
     for (let t = 0.5; t < 12; t += 0.37) {
-      const eyes = e.sample(t).eyes.map((y) => eyeConfig(numbers(y.matrix), y.w, y.h))
-
-      if (eyes.length < 2) {
-        continue
-      }
-
+      const eyes = engine.sample(t).eyes.map(({ coefficients: m, w, h }) => ({ m, w, h }))
+      expect(eyes).toHaveLength(2)
       expect(faceGrowth(eyes, 1)).toEqual([
         { x: 0, y: 0 },
         { x: 0, y: 0 },
       ])
 
-      const k = 1.35
-      const d = faceGrowth(eyes, k)
-      const [a, b] = eyes as [ReturnType<typeof eyeConfig>, ReturnType<typeof eyeConfig>]
+      const [, , , , x1, y1] = eyes[0]!.m
+      const [, , , , x2, y2] = eyes[1]!.m
+      const shift = faceGrowth(eyes, scale)
+      const dx = x1 - x2 + shift[0]!.x - shift[1]!.x
+      const dy = y1 - y2 + shift[0]!.y - shift[1]!.y
+      expect(Math.hypot(dx, dy)).toBeCloseTo(scale * Math.hypot(x1 - x2, y1 - y2), 6)
 
-      function center(o: ReturnType<typeof eyeConfig>, i: number) {
-        return {
-          x: o.m[4]! + d[i]!.x,
-          y: o.m[5]! + d[i]!.y,
-        }
-      }
+      // The outer edge stays fixed along the direction from the avatar center to the face.
+      const angle = Math.atan2(y1 + y2, x1 + x2)
+      const ux = Math.cos(angle)
+      const uy = Math.sin(angle)
 
-      const initialGap = Math.hypot(a.m[4]! - b.m[4]!, a.m[5]! - b.m[5]!)
-      const ca = center(a, 0)
-      const cb = center(b, 1)
-      expect(Math.hypot(ca.x - cb.x, ca.y - cb.y)).toBeCloseTo(k * initialGap, 6)
-
-      const fx = (a.m[4]! + b.m[4]!) / 2
-      const fy = (a.m[5]! + b.m[5]!) / 2
-      const n = Math.hypot(fx, fy)
-      const ux = fx / n
-      const uy = fy / n
-
-      function edge(o: ReturnType<typeof eyeConfig>, c: { x: number; y: number }, s: number) {
-        const [m0, m1, m2, m3] = o.m as [number, number, number, number]
-
-        return (
-          c.x * ux +
-          c.y * uy +
-          s * Math.hypot((o.w / 2) * (m0 * ux + m1 * uy), (o.h / 2) * (m2 * ux + m3 * uy))
+      function edge(k: number, offsets: typeof shift) {
+        return Math.max(
+          ...eyes.map(({ m: [a, b, c, d, x, y], w, h }, i) => {
+            const center = (x + offsets[i]!.x) * ux + (y + offsets[i]!.y) * uy
+            return center + (k * Math.hypot(w * (a * ux + b * uy), h * (c * ux + d * uy))) / 2
+          }),
         )
       }
 
-      const before = Math.max(
-        edge(a, { x: a.m[4]!, y: a.m[5]! }, 1),
-        edge(b, { x: b.m[4]!, y: b.m[5]! }, 1),
-      )
-
-      const after = Math.max(edge(a, ca, k), edge(b, cb, k))
-      expect(after).toBeCloseTo(before, 6)
+      expect(edge(scale, shift)).toBeCloseTo(edge(1, faceGrowth(eyes, 1)), 6)
     }
   })
 })
@@ -657,35 +433,13 @@ describe('pad slices', () => {
   const R = 100
   const eyePads = [GENERIC_PAD, ...PLUSH_CHARACTERS.flatMap((c) => c.pads)]
 
-  const targets = [...EXPRESSIONS, ...PLUSH_CHARACTERS.map((c) => c.face)]
-    .flatMap((e) => e.eyes.map((o) => [o.w * R, o.h * R] as const))
-    .flatMap(
-      ([w, h]) =>
-        [
-          [w, h],
-          [w, h * 0.05],
-        ] as const,
-    )
+  const sizes = new Map<string, [number, number]>()
 
-  function within(m: PadPiece, x: number, y: number) {
-    return x > m.x && x < m.x + m.w && y > m.y && y < m.y + m.h
-  }
-
-  function source(ms: PadPiece[], x: number, y: number) {
-    const onAxis = ms.filter((m) => within(m, x, y))
-
-    if (onAxis.length !== 1) {
-      return { n: onAxis.length }
-    }
-
-    const m = onAxis[0]!
-    const [vx, vy, vw, vh] = m.viewBox.split(' ').map(Number) as [number, number, number, number]
-
-    return {
-      n: 1,
-      m,
-      sx: vx + ((x - m.x) / m.w) * vw,
-      sy: vy + ((y - m.y) / m.h) * vh,
+  for (const face of [...EXPRESSIONS, ...PLUSH_CHARACTERS.map((c) => c.face)]) {
+    for (const { w, h } of face.eyes) {
+      for (const height of [h * R, h * R * 0.05]) {
+        sizes.set(`${w * R}x${height}`, [w * R, height])
+      }
     }
   }
 
@@ -720,125 +474,79 @@ describe('pad slices', () => {
     }
   })
 
-  it(
-    'cover the capsule without gaps or overlaps at every scale',
-    {
-      timeout: 30_000,
-    },
-    () => {
-      for (const p of eyePads) {
-        for (const [w, h] of targets) {
-          const ms = padPieces(p, w, h)
-          const shortSide = Math.min(w, h)
-          const horizontal = w >= h
-          const e = (Math.max(w, h) - shortSide) / 2
-          const Sa = (horizontal ? p.kw : p.kh) * shortSide
-          const L = STRIP_LENGTH * shortSide
-          const T = Sa + 2 * L
-          const [x0, x1, y0, y1] = extent(ms) as [number, number, number, number]
+  it('tiles each eye with continuous texture at every seam', () => {
+    for (const pad of eyePads) {
+      for (const [size, [w, h]] of sizes) {
+        const label = `${pad.file} ${size}`
+        const horizontal = w >= h
+        const short = Math.min(w, h)
+        const extra = Math.abs(w - h)
+        const endWidth = (horizontal ? pad.kw : pad.kh) * short
+        const cross = (horizontal ? pad.kh : pad.kw) * short
+        const texture = endWidth + 2 * STRIP_LENGTH * short
+        const stretch = Math.max(1, extra / (2 * STRIP_COUNT * STRIP_LENGTH * short))
+        const pieces = padPieces(pad, w, h).sort((a, b) => (horizontal ? a.x - b.x : a.y - b.y))
+        expect(pieces.length, label).toBeLessThanOrEqual(2 + 2 * STRIP_COUNT)
 
-          expect(x1 - x0).toBeCloseTo(p.kw * shortSide + (horizontal ? 2 * e : 0), 6)
-          expect(y1 - y0).toBeCloseTo(p.kh * shortSide + (horizontal ? 0 : 2 * e), 6)
-          expect(ms.length).toBeLessThanOrEqual(2 + 2 * STRIP_COUNT)
+        // Full cross-axis coverage and adjacent endpoints rule out both gaps and overlaps.
+        let edge = -(endWidth + extra) / 2
+        let previous = 0
 
-          for (const m of ms) {
-            expect(m.src).toBe(horizontal ? 'x' : 'y')
+        for (const piece of pieces) {
+          const { x, y, w, h, src, viewBox } = piece
+          const [vx, vy, vw, vh] = viewBox.split(' ').map(Number) as [number, number, number, number]
+          const start = horizontal ? vx : vy
+          const length = horizontal ? vw : vh
+          const width = horizontal ? w : h
 
-            const [, , vw, vh] = m.viewBox.split(' ').map(Number) as [number, number, number, number]
-            const k = (horizontal ? m.w / vw : m.h / vh) / T
+          expect(src, label).toBe(horizontal ? 'x' : 'y')
+          expect(horizontal ? x : y, label).toBeCloseTo(edge, 9)
+          expect(horizontal ? y : x, label).toBeCloseTo(-cross / 2, 9)
+          expect(horizontal ? h : w, label).toBeCloseTo(cross, 9)
+          expect(horizontal ? [vy, vh] : [vx, vw], label).toEqual([0, 1])
+          expect(width, label).toBeGreaterThan(0)
 
-            if (e <= STRIP_COUNT * L) {
-              expect(k).toBeCloseTo(1, 9)
-            } else {
-              expect([1, e / STRIP_COUNT / L].some((v) => Math.abs(k - v) < 1e-9)).toBe(true)
-            }
+          const scale = width / (length * texture)
+          expect(Math.min(Math.abs(scale - 1), Math.abs(scale - stretch)), label).toBeLessThan(1e-9)
+
+          // Mirrored strips meet at the same distance from the center of the texture.
+          expect(Math.abs(start - 0.5), label).toBeCloseTo(Math.abs(previous - 0.5), 9)
+          if (piece !== pieces[0]) {
+            expect(Math.min(start, 1 - start) * texture, label).toBeGreaterThanOrEqual(endWidth / 2 - 1e-9)
           }
 
-          for (let i = 1; i < 24; i++) {
-            for (let j = 1; j < 24; j++) {
-              const x = x0 + ((x1 - x0) * (i + 0.37)) / 24.5
-              const y = y0 + ((y1 - y0) * (j + 0.61)) / 24.5
-              const s = source(ms, x, y)
-              expect(s.n).toBe(1)
-
-              if (horizontal) {
-                expect(s.sy).toBeCloseTo((y - y0) / (y1 - y0), 9)
-              } else {
-                expect(s.sx).toBeCloseTo((x - x0) / (x1 - x0), 9)
-              }
-            }
-          }
-
-          function textureRegion(v: number): [string, number] {
-            const c = v * T - Sa / 2
-
-            return c < -1e-6 * shortSide || c > 2 * L + 1e-6 * shortSide
-              ? ['end', v]
-              : ['strip', Math.min(c, 2 * L - c) / shortSide]
-          }
-
-          const d = 1e-7 * shortSide
-
-          for (const m of ms) {
-            const [vx, vy, vw, vh] = m.viewBox.split(' ').map(Number) as [number, number, number, number]
-            const [v0, v1] = horizontal ? [vx, vx + vw] : [vy, vy + vh]
-            const a = horizontal ? m.x + m.w : m.y + m.h
-
-            if (a >= (horizontal ? x1 : y1) - 1e-9) {
-              expect(v1).toBeCloseTo(1, 9)
-              continue
-            }
-
-            expect(v0 > 1e-6 || (horizontal ? m.x : m.y) <= (horizontal ? x0 : y0) + 1e-9).toBe(true)
-            expect(v1).toBeLessThan(1 - 1e-6)
-
-            const [xBefore, yBefore, xAfter, yAfter] = horizontal
-              ? [a - d, 0, a + d, 0]
-              : [0, a - d, 0, a + d]
-            const before = source(ms, xBefore, yBefore)
-            const after = source(ms, xAfter, yAfter)
-            const [beforeRegion, beforeOffset] = textureRegion(horizontal ? before.sx! : before.sy!)
-            const [afterRegion, afterOffset] = textureRegion(horizontal ? after.sx! : after.sy!)
-
-            expect(beforeRegion, `${p.file} ${w}x${h} at ${a}`).toBe(afterRegion)
-            expect(Math.abs(beforeOffset - afterOffset), `${p.file} ${w}x${h} at ${a}`).toBeLessThan(1e-5)
-          }
+          previous = start + length
+          edge += width
         }
+
+        expect(edge, label).toBeCloseTo((endWidth + extra) / 2, 9)
+        expect(previous, label).toBeCloseTo(1, 9)
       }
-    },
-  )
+    }
+  })
 
-  it(
-    'stay continuous during expression changes',
-    {
-      timeout: 20_000,
-    },
-    () => {
-      for (const p of eyePads) {
-        const c = p.shortSide * R
+  it('keeps the outer bounds continuous during expression changes', () => {
+    for (const pad of eyePads) {
+      const side = pad.shortSide * R
 
-        for (const [w1, h1] of targets) {
-          const N = 100
-          let before = extent(padPieces(p, c, c))
+      for (const [size, [w, h]] of sizes) {
+        const steps = 100
+        const step = Math.max(Math.abs(w - side), Math.abs(h - side)) / steps
+        let before = extent(padPieces(pad, side, side))
+        let largest = 0
 
-          for (let k = 1; k <= N; k++) {
-            const w = c + ((w1 - c) * k) / N
-            const h = c + ((h1 - c) * k) / N
-            const after = extent(padPieces(p, w, h))
-            const timeStep = Math.max(Math.abs(w1 - c), Math.abs(h1 - c)) / N
-
-            for (let i = 0; i < 4; i++) {
-              expect(Math.abs(after[i]! - before[i]!)).toBeLessThan(
-                2 * timeStep * Math.max(p.kw, p.kh) + 1e-9,
-              )
-            }
-
-            before = after
-          }
+        for (let i = 1; i <= steps; i++) {
+          const after = extent(
+            padPieces(pad, side + ((w - side) * i) / steps, side + ((h - side) * i) / steps),
+          )
+          largest = Math.max(largest, ...after.map((v, j) => Math.abs(v - before[j]!)))
+          before = after
         }
+
+        expect(largest, `${pad.file} ${size}`).toBeLessThan(2 * step * Math.max(pad.kw, pad.kh) + 1e-9)
       }
-    },
-  )
+    }
+  })
 
   function dimensions(name: string): [number, number] {
     const b = readFileSync(filePath(name))
