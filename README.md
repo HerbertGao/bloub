@@ -1,16 +1,25 @@
-# @meowsora/bloub
+# Bloub
 
-Animated avatars for React. `BloubBot` draws a flat SVG. `PlushBot` adds soft textures with bundled WebP images. Import just the flat component to keep those images out of your app bundle.
+Bloub is a React library for animated avatars in flat and plush styles. Change a prop to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
 
-Requires React `^19.3.1`.
+[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [npm](https://www.npmjs.com/package/@meowsora/bloub)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/meowsora/bloub/main/docs/avatars-dark.webp" />
+  <img src="https://raw.githubusercontent.com/meowsora/bloub/main/docs/avatars.webp" alt="Flat avatars above plush avatars in the idle, thinking, wink, wide, and notify states." />
+</picture>
+
+## Installation
 
 ```sh
 npm install @meowsora/bloub
 ```
 
+Choose `BloubBot` for flat shapes or `PlushBot` for soft textures. Both components render SVG and include TypeScript definitions. Importing only `BloubBot` keeps the plush code and images out of your bundle.
+
 ## Animate a flat avatar
 
-Set `state` from your app to show when an assistant is thinking. Both avatars default to `idle` and support `thinking`, `wink`, `wide` and `notify`.
+Use `state` to show when a chat assistant is thinking. This ghost follows the pointer while idle and turns into three pulsing dots while the assistant prepares a reply.
 
 ```tsx
 import { BloubBot } from '@meowsora/bloub'
@@ -23,6 +32,8 @@ function AssistantAvatar({ isThinking }: { isThinking: boolean }) {
       color="purple"
       expression="curious"
       state={isThinking ? 'thinking' : 'idle'}
+      ariaLabel={isThinking ? 'Assistant is thinking' : 'Assistant'}
+      follow
     />
   )
 }
@@ -30,9 +41,11 @@ function AssistantAvatar({ isThinking }: { isThinking: boolean }) {
 export { AssistantAvatar }
 ```
 
-## Choose a plush avatar
+## Use a plush character
 
-Use `character` for a preset, or pair `shape` with a palette name or six-digit hex color. A character overrides `shape` and `color`.
+`PlushBot` uses bundled WebP textures. In the `thinking` state, the character stays visible and the dots appear above its head.
+
+Choose a preset with `character`, or combine `shape` and `color` to create your own. The second example recreates the orange triangle in the preview.
 
 ```tsx
 import { PlushBot } from '@meowsora/bloub/plush'
@@ -40,8 +53,8 @@ import { PlushBot } from '@meowsora/bloub/plush'
 function PlushAvatars() {
   return (
     <>
-      <PlushBot character="nexo" size={96} follow />
-      <PlushBot shape="octopus" color="#3b93f0" size={96} state="asleep" />
+      <PlushBot character="nexo" size={96} state="thinking" />
+      <PlushBot shape="triangle" color="#ffab31" state="wide" size={96} />
     </>
   )
 }
@@ -49,19 +62,18 @@ function PlushAvatars() {
 export { PlushAvatars }
 ```
 
-## Size and motion
+## Control motion
 
-- Set `size` in CSS pixels. The default is 320.
-- Add `follow` to track the pointer while idle.
-- Use `paused` to let transitions finish before stopping, or `frozenAt={1}` to show the pose at one second.
-- Pass `playing` to `BloubBot` to loop its built-in sequence. Supply `cycle` to choose your own order.
+- Set `state` to select an animation. Both styles support `idle`, `thinking`, `wink`, `wide`, and `notify`.
+- Use `paused` to let transitions settle. Pointer tracking stays active. For a still image, use `frozenAt={1}` to show the pose one second into the animation.
+- Add `playing` to `BloubBot` to loop the built-in sequence, or pass `cycle` with `playing` to loop your own sequence.
 
-## Server rendering
+See the [preset list](https://github.com/meowsora/bloub/blob/main/docs/avatars.md#presets), [custom cycle example](https://github.com/meowsora/bloub/blob/main/docs/avatars.md#flat-animation-cycles), and [server rendering guide](https://github.com/meowsora/bloub/blob/main/docs/avatars.md#server-rendering-and-plush-assets).
 
-Both components support server rendering. Plush images load in the browser by default. To include a preset in the initial HTML, serve the files from the installed package’s `dist/plush/assets/` directory at `/avatars/` and set `assetBase="/avatars/"`.
+## Contributing
 
-See `docs/avatars.md` in the source repository for all presets, custom cycles and playback controls.
+See the [contributing guide](https://github.com/meowsora/bloub/blob/main/CONTRIBUTING.md) to run the playground locally, report a bug, or submit a change.
 
-## License
+## License and credits
 
-MIT. Adapted from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret, including its animation data, implementation and plush artwork.
+Released under the [MIT License](https://github.com/meowsora/bloub/blob/main/LICENSE). This project adapts the animation data, implementation, and plush artwork from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret.
