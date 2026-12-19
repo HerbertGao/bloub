@@ -108,9 +108,9 @@ try {
 
   install(packed.filename)
 
-  run('pnpm', 'exec', 'tsc')
+  run('pnpm', 'exec', 'tsc', '--noEmit', 'false', '--outDir', 'compiled')
   run('pnpm', 'exec', 'tsc', '--module', 'Preserve')
-  run('node', 'runtime.ts')
+  run('node', 'compiled/runtime.js')
 
   checkBrowserBuild('flat')
   checkBrowserBuild('plush')

@@ -12,17 +12,12 @@ describe('radiusAtAngle', () => {
     expect(seen.size).toBeGreaterThan(8)
   })
 
-  it('wraps negative angles', () => {
-    expect(radiusAtAngle(TRIANGLE, -0.1)).toBeCloseTo(radiusAtAngle(TRIANGLE, TAU - 0.1), 12)
-    expect(radiusAtAngle(TRIANGLE, -1)).toBeCloseTo(radiusAtAngle(TRIANGLE, TAU - 1), 12)
-  })
-
   it('wraps multiple full turns in either direction', () => {
-    for (const base of [-30, -12.5, 7.3]) {
+    for (const base of [-30, -12.5, -1, -0.1, 7.3]) {
       for (const turns of [-3, -1, 1, 5]) {
         expect(radiusAtAngle(TRIANGLE, base), `base=${base} turns=${turns}`).toBeCloseTo(
           radiusAtAngle(TRIANGLE, base + turns * TAU),
-          10,
+          12,
         )
       }
     }
@@ -35,24 +30,10 @@ describe('radiusAtAngle', () => {
   })
 })
 
-describe('shape profiles', () => {
-  it('use identical sampling and finite positive radii', () => {
-    for (const bodyShape of SHAPES) {
-      expect(bodyShape.radii, bodyShape.id).toHaveLength(PROFILE_SAMPLES)
-
-      for (const [i, r] of bodyShape.radii.entries()) {
-        expect(Number.isFinite(r), `${bodyShape.id}[${i}] = ${r}`).toBe(true)
-        expect(r, `${bodyShape.id}[${i}]`).toBeGreaterThan(0)
-      }
-    }
-  })
-
-  it('stay within the engine bounds', () => {
-    for (const bodyShape of SHAPES) {
-      const min = Math.min(...bodyShape.radii)
-      const max = Math.max(...bodyShape.radii)
-      expect(min, `${bodyShape.id} min`).toBeGreaterThan(0.3)
-      expect(max, `${bodyShape.id} max`).toBeLessThan(1.6)
-    }
-  })
+it('uses the same sampling and bounded radii for every shape', () => {
+  for (const { id, radii } of SHAPES) {
+    expect(radii, id).toHaveLength(PROFILE_SAMPLES)
+    expect(Math.min(...radii), id).toBeGreaterThan(0.3)
+    expect(Math.max(...radii), id).toBeLessThan(1.6)
+  }
 })

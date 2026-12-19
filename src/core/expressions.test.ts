@@ -112,16 +112,18 @@ describe('expression changes', () => {
     expect(e.sample(1.12).eyes[0]!.matrix).toBe(midpoint)
   })
 
-  it('only override the resting face', () => {
+  it('only overrides the face in idle and swirl', () => {
     const expr = EXPRESSION_BY_ID.get('scared')!
 
-    const nu = new BotEngine(100, 'wink', circle()).sample(1)
-    const custom = new BotEngine(100, 'wink', circle(), expr).sample(1)
-    expect(custom.eyes[0]!.d).toBe(nu.eyes[0]!.d)
+    for (const id of ['wink', 'wide', 'notify'] as const) {
+      const baseline = new BotEngine(100, id).sample(1)
+      expect(new BotEngine(100, id, null, expr).sample(1).eyes, id).toEqual(baseline.eyes)
+    }
 
-    const resting = new BotEngine(100, 'idle', circle(), expr).sample(1)
-    const unmodifiedRest = new BotEngine(100, 'idle', circle()).sample(1)
-    expect(resting.eyes[0]!.d).not.toBe(unmodifiedRest.eyes[0]!.d)
+    for (const id of ['idle', 'swirl'] as const) {
+      const baseline = new BotEngine(100, id).sample(1)
+      expect(new BotEngine(100, id, null, expr).sample(1).eyes, id).not.toEqual(baseline.eyes)
+    }
   })
 
   it('interpolate all properties including tilt', () => {
