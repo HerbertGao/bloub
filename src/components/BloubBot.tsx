@@ -10,7 +10,7 @@ import { inkColor } from '../core/shapes.js'
 import type { ShapeId } from '../core/shapes.js'
 import type { Block } from '../core/cycles.js'
 import { HALF_VIEWBOX, BODY_RADIUS } from '../core/geometry.js'
-import { r2 } from '../core/math.js'
+import { r2, r4 } from '../core/math.js'
 import type { StateId } from '../core/states.js'
 import { createPlayer } from './player.js'
 
@@ -161,18 +161,21 @@ function Avatar(props: AvatarProps) {
       {frame.dots.map((dot, i) => {
         const fill =
           dot.color ??
-          (dot.depth === undefined ? ink : `color-mix(in srgb, ${paper}, ${ink} ${dot.depth * 100}%)`)
+          (dot.depth === undefined ? ink : `color-mix(in srgb, ${paper}, ${ink} ${r4(dot.depth * 100)}%)`)
+        const opacity = r4(dot.opacity)
+        const x = r4(dot.x)
+        const y = r4(dot.y)
 
         return dot.d ? (
           <path
             key={i}
             fill={fill}
-            opacity={dot.opacity}
+            opacity={opacity}
             d={dot.d}
-            transform={`translate(${dot.x} ${dot.y}) rotate(${dot.rot ?? 0}) scale(${BODY_RADIUS})`}
+            transform={`translate(${x} ${y}) rotate(${dot.rot ?? 0}) scale(${BODY_RADIUS})`}
           />
         ) : (
-          <circle key={i} fill={fill} opacity={dot.opacity} cx={dot.x} cy={dot.y} r={dot.r} />
+          <circle key={i} fill={fill} opacity={opacity} cx={x} cy={y} r={r4(dot.r)} />
         )
       })}
     </g>
@@ -217,9 +220,9 @@ function Avatar(props: AvatarProps) {
           >
             <path d={frame.bodyPath} fill="#fff" />
             {frame.eyes.map((eye) => (
-              <path key={eye.side} d={eye.d} transform={eye.matrix} opacity={eye.alpha} fill="#000" />
+              <path key={eye.side} d={eye.d} transform={eye.matrix} opacity={r4(eye.alpha)} fill="#000" />
             ))}
-            {notch && <circle cx={r2(notch.x)} cy={r2(notch.y)} r={notch.r} fill="#000" />}
+            {notch && <circle cx={r2(notch.x)} cy={r2(notch.y)} r={r4(notch.r)} fill="#000" />}
           </mask>
         )}
         {arcs.map((arc) => (
@@ -264,7 +267,7 @@ function Avatar(props: AvatarProps) {
             </g>
           </g>
           {!frame.dotsBehind && dots}
-          {notif && <circle cx={r2(notif.x)} cy={r2(notif.y)} r={notif.r} fill={NOTIF_BLUE} />}
+          {notif && <circle cx={r2(notif.x)} cy={r2(notif.y)} r={r4(notif.r)} fill={NOTIF_BLUE} />}
         </>
       )}
       {currents('front')}

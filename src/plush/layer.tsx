@@ -4,7 +4,7 @@ import type { RenderedEye } from '../core/engine.js'
 import type { BotLayerContext } from '../components/BloubBot.js'
 import { NOTIF_BLUE } from '../core/decor.js'
 import { BODY_RADIUS } from '../core/geometry.js'
-import { r2 } from '../core/math.js'
+import { r2, r4 } from '../core/math.js'
 import { PlushBody } from './body.js'
 import type { BodyChange } from './body.js'
 import type { PlushPad } from './catalogue.js'
@@ -88,7 +88,15 @@ const ISOLATE = {
 
 function Ball({ image, fill, x, y, r, opacity }: BallProps) {
   if (!image) {
-    return <circle cx={r2(x)} cy={r2(y)} r={r} fill={fill} opacity={opacity} />
+    return (
+      <circle
+        cx={r2(x)}
+        cy={r2(y)}
+        r={r4(r)}
+        fill={fill}
+        opacity={opacity === undefined ? undefined : r4(opacity)}
+      />
+    )
   }
 
   const radius = r / BALL_SIZE
@@ -216,14 +224,24 @@ function PlushLayer(props: PlushLayerProps) {
 const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, dy, href }: EyeProps) {
   const old = previous && previous.file !== pad.file && fade < 1 ? previous : null
   const m = eye.coefficients
-  const { w, h } = restCapsule(m, eye.open, eye.rest, eye.w, eye.h)
+  const capsule = restCapsule(m, eye.open, eye.rest, eye.w, eye.h)
+
+  // Stabilize the slice boundaries before they determine the nested SVG viewBoxes.
+  const w = r4(capsule.w)
+  const h = r4(capsule.h)
+
+  if (w <= 0 || h <= 0) {
+    return null
+  }
+
   const pieces = padPieces(pad, w, h)
-  const correction = unsquash(m, eye.open)
+  const axes = unsquash(m, eye.open)
+  const correction = axes ? `matrix(${axes.map(r4).join(',')},0,0)` : undefined
   const lid = lidMask(m, eye.open, eye.rest, { x: w / 2, y: h / 2 }, padExtent(pieces))
-  const ox = pad.dx * BODY_RADIUS + dx
-  const oy = pad.dy * BODY_RADIUS + dy
-  const cx = ox + (lid?.x ?? 0)
-  const cy = oy + (lid?.y ?? 0)
+  const ox = r4(pad.dx * BODY_RADIUS + dx)
+  const oy = r4(pad.dy * BODY_RADIUS + dy)
+  const cx = r4(ox + (lid?.x ?? 0))
+  const cy = r4(oy + (lid?.y ?? 0))
   const transform = `translate(${ox},${oy}) ${eye.matrix}${scale !== 1 ? ` scale(${scale})` : ''}`
 
   function drawPad(p: PlushPad, slices: PadPiece[], opacity: number) {
@@ -253,17 +271,17 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
         <g mask={lid ? `url(#${id})` : undefined}>
           {lid && (
             <mask id={id}>
-              <g transform={`translate(${cx},${cy}) scale(1,${lid.s}) translate(${-cx},${-cy})`}>
+              <g transform={`translate(${cx},${cy}) scale(1,${r4(lid.s)}) translate(${-cx},${-cy})`}>
                 <g transform={transform}>
                   <g transform={correction}>
                     {lid.bands.map((band, i) => (
                       <rect
                         key={i}
-                        x={-band.w}
-                        y={-band.h}
-                        width={2 * band.w}
-                        height={2 * band.h}
-                        rx={band.r}
+                        x={-r4(band.w)}
+                        y={-r4(band.h)}
+                        width={2 * r4(band.w)}
+                        height={2 * r4(band.h)}
+                        rx={r4(band.r)}
                         fill="#fff"
                         fillOpacity={band.alpha}
                       />
@@ -273,14 +291,14 @@ const Eye = memo(function Eye({ id, eye, pad, previous, fade, sleep, scale, dx, 
               </g>
             </mask>
           )}
-          <g transform={transform} opacity={eye.alpha}>
+          <g transform={transform} opacity={r4(eye.alpha)}>
             {old && drawPad(old, padPieces(old, w, h), (1 - sleep) * (1 - fade))}
             {drawPad(pad, pieces, (1 - sleep) * (old ? fade : 1))}
           </g>
         </g>
       )}
       {sleep > 0 && (
-        <g transform={transform} opacity={eye.alpha}>
+        <g transform={transform} opacity={r4(eye.alpha)}>
           <path
             d={`M${r1(-eye.w / 2)},0Q0,${r1(eye.w * SEAM_SHADOW)} ${r1(eye.w / 2)},0`}
             fill="none"

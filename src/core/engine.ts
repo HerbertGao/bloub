@@ -4,7 +4,7 @@ import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression, blendFace } from
 import type { BotExpression } from './expressions.js'
 import { eyeOffset, eyeVisibility, projectEyes } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
-import { TAU, clamp, easings, lerp, r2 } from './math.js'
+import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
 import { blend, capsulePath, closedPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
 import { DEFAULT_SHAPE, SHAPE_BY_ID } from './shapes.js'
@@ -89,10 +89,6 @@ const NO_LOOK: Look = {
   mix: 0,
   spin: 0,
   wander: 1,
-}
-
-function r4(value: number) {
-  return Math.round(value * 10000) / 10000
 }
 
 function lerpLook(a: Look, b: Look, t: number): Look {
