@@ -45,5 +45,10 @@ function r2(v: number) {
   return Math.round(v * 100) / 100
 }
 
-export { TAU, clamp, lerp, easings, loopNoise, createRng, r2 }
+// Keep SVG transforms and opacities stable across server and browser math implementations.
+function r4(value: number) {
+  return Math.round(value * 10000) / 10000
+}
+
+export { TAU, clamp, lerp, easings, loopNoise, createRng, r2, r4 }
 export type { Easing }

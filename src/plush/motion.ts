@@ -271,7 +271,7 @@ const LID_MARGIN = 8
 const CLOSED_SCALE = blinkScale(0)
 
 // Undo the engine blink scale before drawing textured eyelids.
-function unsquash(m: readonly number[], open: number): string | undefined {
+function unsquash(m: readonly number[], open: number) {
   if (open >= 1) {
     return undefined
   }
@@ -281,7 +281,7 @@ function unsquash(m: readonly number[], open: number): string | undefined {
   const d0 = d / open
   const det = a * d - b * c
 
-  return `matrix(${(d * a - c * b0) / det},${(a * b0 - b * a) / det},${(d * c - c * d0) / det},${(a * d0 - b * c) / det},0,0)`
+  return [(d * a - c * b0) / det, (a * b0 - b * a) / det, (d * c - c * d0) / det, (a * d0 - b * c) / det]
 }
 
 function restCapsule(m: readonly number[], open: number, rest: number, w: number, h: number) {

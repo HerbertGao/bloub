@@ -173,6 +173,24 @@ describe('plush body', () => {
     expect(eyes.every((eye) => eye.getAttribute('href')?.includes('vita-eye1-x.webp'))).toBe(true)
   })
 
+  it('omits a custom eye that rounds to zero width without invalid texture coordinates', async () => {
+    const { host, render } = mountPlush()
+    const { face } = PLUSH_CHARACTER_BY_ID.get('vita')!
+
+    await render({
+      character: 'vita',
+      expression: {
+        ...face,
+        eyes: [{ ...face.eyes[0], w: 1e-8 }, face.eyes[1]],
+      },
+      frozenAt: 0,
+    })
+
+    expect(host.innerHTML).not.toMatch(/Infinity|NaN/)
+    expect(host.querySelector('image[href*="vita-eye0"]')).toBeNull()
+    expect(host.querySelector('image[href*="vita-eye1"]')).toBeTruthy()
+  })
+
   it('keeps the eyelid transform finite at grazing angles during a blink', async () => {
     const { host, render } = mountPlush()
     const nexo = PLUSH_CHARACTER_BY_ID.get('nexo')!

@@ -619,10 +619,7 @@ describe('eyelids', () => {
         for (const k of [0.06, 0.2, 0.455, 0.8, 0.999]) {
           const L = eyeConfig(tilt, ax, ay, k)
           const C = unsquash([...L, 3, -4], k)!
-            .slice(7, -1)
-            .split(',')
-            .map(Number)
-          expect(C.slice(4)).toEqual([0, 0])
+          expect(C).toHaveLength(4)
           mul(L, C).forEach((v, i) => expect(v).toBeCloseTo(L0[i]!, 9))
         }
       }
