@@ -11,7 +11,7 @@ Use English throughout the repository, including filenames, code, documentation 
 - Keep public exports, types and README examples in sync.
 - Keep the engine independent of React, the DOM and wall-clock time. Preserve measured constants.
 - Keep Vite and preview code in `playground/`. Use public IDs as labels.
-- Preserve the MIT license and upstream credit.
+- Preserve the MIT grants and upstream credit. Follow the component scope in `LICENSE` and ship both license texts.
 
 ## Code style
 

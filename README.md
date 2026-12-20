@@ -76,4 +76,6 @@ See the [contributing guide](https://github.com/meowsora/bloub/blob/main/CONTRIB
 
 ## License and credits
 
-Released under the [MIT License](https://github.com/meowsora/bloub/blob/main/LICENSE). This project adapts the animation data, implementation, and plush artwork from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret.
+The flat entry and shared engine are MIT licensed. New contributions to the plush entry use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/main/LICENSE-PLUSH.md). Earlier MIT grants through 1.0.0 remain in effect, including the original textures. See [license scope and notices](https://github.com/meowsora/bloub/blob/main/LICENSE).
+
+This project adapts the animation data, implementation, and plush artwork from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret.

@@ -25,6 +25,10 @@ Open the URL printed by Vite. The playground renders both styles side by side. S
 
 For public API changes, update the types, [README](./README.md), and [avatar reference](./docs/avatars.md) together. Add a focused regression test for a bug fix.
 
+## Licensing
+
+Read the [component licenses](./LICENSE) before contributing. New plush contributions use [PolyForm Noncommercial 1.0.0](./LICENSE-PLUSH.md). The flat entry and shared engine remain under MIT. Keep shared code independent of plush modules. Record the source and license of any new artwork.
+
 ## Submit a pull request
 
 Run `pnpm verify` before submitting. It checks formatting, linting, types, tests, and the playground build. It also installs the packed library in a temporary project, checks server rendering, and confirms that flat builds exclude plush code and images.
