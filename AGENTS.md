@@ -70,3 +70,30 @@ Write commit messages in English using Conventional Commits.
   as in `refactor(api)!: remove internal helpers from public exports`.
 - Use the optional body for context. Use `- ` bullets for multiple items.
 - Omit `Co-Authored-By`, AI credits, generated-by notices and all other attribution trailers.
+
+# Git Branch
+
+Use the following branch naming format:
+
+```text
+<type>/<short-description>
+```
+
+Allowed types:
+
+- `feat`: Introduces a new feature to the codebase.
+- `fix`: Patches a bug in the codebase.
+- `refactor`: Refactors code without fixing a bug or adding a feature.
+- `perf`: Improves code performance.
+- `docs`: Changes documentation.
+- `test`: Adds, removes, or modifies tests.
+- `style`: Changes code style without affecting its meaning, such as formatting or whitespace.
+- `build`: Changes the build system, dependencies, or external dependencies.
+- `chore`: Performs maintenance tasks that do not modify application behavior.
+- `ci`: Changes continuous integration configuration, scripts, or workflows.
+
+Requirements:
+
+- Write branch names in English.
+- Format the short description in lowercase kebab-case.
+- Keep the short description concise and specific.
