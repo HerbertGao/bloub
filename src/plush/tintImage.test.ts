@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
-import { tinted } from './tint'
+import { tinted } from './tintImage'
 
 it('bounds the tint cache while sharing requests and allowing retries', async () => {
   const requests: { onerror(): void }[] = []

@@ -14,11 +14,11 @@ import { Avatar } from './BloubBot.js'
 import type { BotLayerContext } from './BloubBot.js'
 import { BotEngine } from '../core/engine.js'
 import type { Look } from '../core/engine.js'
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '../core/expressions.js'
 import type { BotExpression, ExpressionId } from '../core/expressions.js'
 import { NOTIF_BLUE } from '../core/decor.js'
 import { inkColor, SHAPE_BY_ID } from '../core/shapes.js'
 import type { GazeScript } from '../core/gaze.js'
+import { NEUTRAL, plushExpression } from '../plush/appearance.js'
 import { ASSET_URLS } from '../plush/assets.js'
 import type { BodyChange, PlushBodyView } from '../plush/body.js'
 import { BALL, GENERIC_PAD, PLUSH_CHARACTER_BY_ID, shapeBody } from '../plush/catalogue.js'
@@ -40,7 +40,7 @@ import {
   padFadeToggle,
 } from '../plush/motion.js'
 import type { DotsTrack, PadFade } from '../plush/motion.js'
-import { tinted } from '../plush/tint.js'
+import { tinted } from '../plush/tintImage.js'
 import { DEFAULT_TRANSITION, DURATION, transitionFrame } from '../plush/transition.js'
 import type { PlushTransition } from '../plush/transition.js'
 
@@ -104,7 +104,6 @@ interface Change extends BodyChange {
 }
 
 const genericPads = [GENERIC_PAD, GENERIC_PAD] as const
-const neutral = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
 
 function settled(body: BodySpec, transition: PlushTransition): Change {
   return {
@@ -328,16 +327,8 @@ function PlushBot(props: PlushBotProps) {
     })
   }, [])
 
-  const base = body.face ?? neutral
-
-  const face = useMemo(
-    () =>
-      faceOf(state, base) ??
-      (typeof expression === 'string'
-        ? (EXPRESSION_BY_ID.get(expression) ?? neutral)
-        : (expression ?? base)),
-    [state, base, expression],
-  )
+  const base = body.face ?? NEUTRAL
+  const face = faceOf(state, base) ?? plushExpression(body.face, expression)
 
   const pads = useMemo(
     () => (state === 'failed' ? failedPads(body.pads, base) : body.pads),

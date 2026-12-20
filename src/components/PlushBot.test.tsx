@@ -6,7 +6,7 @@ import { PlushBot } from './PlushBot'
 import type { PlushBotProps } from './PlushBot'
 import { ASSET_URLS } from '../plush/assets'
 import { PLUSH_CHARACTER_BY_ID, PLUSH_STATES } from '../plush/catalogue'
-import * as tint from '../plush/tint'
+import * as tint from '../plush/tintImage'
 
 function bodyGeometry(host: HTMLElement) {
   const image = host.querySelector('svg image')!
