@@ -51,8 +51,6 @@ if (name === 'svelte') {
 }
 
 if (name === 'vanilla') {
-  copyFileSync(resolve(root, 'README.md'), 'README.md')
-
   // Direct browser imports must resolve without a bundler or an import map.
   const { rolldown } = await import('rolldown')
   const bundle = await rolldown({

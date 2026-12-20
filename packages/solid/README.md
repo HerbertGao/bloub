@@ -26,4 +26,29 @@ function Avatars() {
 export { Avatars }
 ```
 
-See the [avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) for playback and server rendering. Review the [plush license](https://github.com/meowsora/bloub/blob/main/LICENSE) before using textured avatars.
+## Playback
+
+Use Solid 2 and the `@solidjs/web` JSX types. Pass a callback to `ref` on `BloubBot` to receive a `BloubBotRef` with `svg`, `seek` and `renderAt`. On `PlushBot`, the ref receives the SVG itself. For a browser-only custom flat layer, draw into the persistent group supplied to `layer(context, group)`.
+
+```tsx
+import { createSignal } from 'solid-js'
+import { BloubBot } from '@meowsora/bloub-solid'
+import type { BloubBotRef } from '@meowsora/bloub-solid'
+
+function Timeline() {
+  const [avatar, setAvatar] = createSignal<BloubBotRef>()
+
+  return (
+    <>
+      <BloubBot playing ref={setAvatar} />
+      <button onClick={() => avatar()?.seek(1)}>Jump to thinking</button>
+    </>
+  )
+}
+
+export { Timeline }
+```
+
+For SSR, use `renderToString` and `hydrate` from `@solidjs/web` with the same initial props.
+
+See the [API](https://github.com/meowsora/bloub/blob/main/docs/api.md), [animation controls](https://github.com/meowsora/bloub/blob/main/docs/animations.md), [server rendering guide](https://github.com/meowsora/bloub/blob/main/docs/ssr.md) and [component licenses](https://github.com/meowsora/bloub/blob/main/LICENSE).

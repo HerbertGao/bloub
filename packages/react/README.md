@@ -1,25 +1,51 @@
 # @meowsora/bloub-react
 
-Animated SVG avatars for React. Starting in Bloub 3, replace the React imports from `@meowsora/bloub` and `@meowsora/bloub/plush` with the entries below. Component props and ref methods remain the same.
+Animated SVG avatars for React `^19.3.1`. See the [2.x migration guide](https://github.com/meowsora/bloub/blob/main/docs/migration.md) if your project imports React components from `@meowsora/bloub`.
 
 ```sh
 npm install @meowsora/bloub-react
 ```
 
-```tsx
-import { BloubBot } from '@meowsora/bloub-react'
-import { PlushBot } from '@meowsora/bloub-react/plush'
+## Playback
 
-function Avatars() {
+Pass a `BloubBotRef` to control a flat avatar. Use `renderAt(seconds)` to preview a frame or `seek(index, offset)` to jump to a block during playback.
+
+```tsx
+import { useRef } from 'react'
+import { BloubBot } from '@meowsora/bloub-react'
+import type { BloubBotRef } from '@meowsora/bloub-react'
+
+function Timeline() {
+  const avatar = useRef<BloubBotRef>(null)
+
   return (
     <>
-      <BloubBot shape="ghost" color="purple" size={96} follow />
-      <PlushBot character="nexo" state="thinking" size={96} />
+      <BloubBot ref={avatar} shape="ghost" color="purple" size={96} playing />
+      <button onClick={() => avatar.current?.seek(1)}>Jump to thinking</button>
     </>
   )
 }
 
-export { Avatars }
+export { Timeline }
 ```
 
-See the [avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) for playback and server rendering. Review the [plush license](https://github.com/meowsora/bloub/blob/main/LICENSE) before using textured avatars.
+## Plush avatars
+
+Choose a `character` or pair `shape` with `color` to tint a bundled WebP texture. In `thinking`, the dots float above the character.
+
+```tsx
+import { PlushBot } from '@meowsora/bloub-react/plush'
+
+function PlushAvatars() {
+  return (
+    <>
+      <PlushBot character="nexo" size={96} state="thinking" />
+      <PlushBot shape="triangle" color="#ffab31" state="wide" size={96} />
+    </>
+  )
+}
+
+export { PlushAvatars }
+```
+
+See the [API](https://github.com/meowsora/bloub/blob/main/docs/api.md), [animation controls](https://github.com/meowsora/bloub/blob/main/docs/animations.md), [server rendering guide](https://github.com/meowsora/bloub/blob/main/docs/ssr.md) and [component licenses](https://github.com/meowsora/bloub/blob/main/LICENSE).

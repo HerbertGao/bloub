@@ -19,4 +19,24 @@ npm install @meowsora/bloub-svelte
 <PlushBot character="nexo" size={96} />
 ```
 
-See the [avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) for playback and server rendering. Review the [plush license](https://github.com/meowsora/bloub/blob/main/LICENSE) before using textured avatars.
+## Playback
+
+In Svelte 5, use `bind:this` to access `svg`, `seek` and `renderAt` on a flat avatar. A plush avatar exposes `svg`. Pass callbacks such as `onStateChange` as props. Use `layer(context, group)` to draw a custom flat layer in the browser.
+
+```svelte
+<script lang="ts">
+  import { BloubBot } from '@meowsora/bloub-svelte'
+  import type { BloubBotRef, StateId } from '@meowsora/bloub-svelte'
+
+  let avatar: BloubBotRef
+  let state = $state<StateId>('idle')
+</script>
+
+<BloubBot bind:this={avatar} playing onStateChange={(next) => state = next} />
+<button onclick={() => avatar.seek(1)}>Jump to thinking</button>
+<output>{state}</output>
+```
+
+SvelteKit and the Svelte Vite plugin compile the components for your app. A Node server can use `render` from `svelte/server` directly with the package's server entry.
+
+See the [API](https://github.com/meowsora/bloub/blob/main/docs/api.md), [animation controls](https://github.com/meowsora/bloub/blob/main/docs/animations.md), [server rendering guide](https://github.com/meowsora/bloub/blob/main/docs/ssr.md) and [component licenses](https://github.com/meowsora/bloub/blob/main/LICENSE).

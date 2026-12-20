@@ -18,5 +18,35 @@ import { PlushBot } from '@meowsora/bloub-vue/plush'
 </template>
 ```
 
-See the [avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) for playback controls, slots and server rendering.
-Review the [plush license](https://github.com/meowsora/bloub/blob/main/LICENSE) before using textured avatars.
+## Playback and slots
+
+In templates, use `:frozen-at="1"`, `:eye-scale="0"` and other numeric bindings with `:` so Vue passes numbers. Listen to `@state-change`, `@block-change` or `@elapsed-change` for playback updates.
+
+```vue
+<script setup lang="ts">
+import { ref, useTemplateRef } from 'vue'
+import { BloubBot } from '@meowsora/bloub-vue'
+import type { BloubBotRef, StateId } from '@meowsora/bloub-vue'
+
+const avatar = useTemplateRef<BloubBotRef>('avatar')
+const current = ref<StateId>('idle')
+</script>
+
+<template>
+  <BloubBot ref="avatar" playing @state-change="current = $event" />
+  <button @click="avatar?.seek(1)">Jump to thinking</button>
+  <output>{{ current }}</output>
+</template>
+```
+
+The template ref exposes `svg`, `seek(index, offset?)` and `renderAt(seconds)`. For custom rendering, use the named `layer` slot. It receives a `BotLayerContext` and replaces the default body and decorations while keeping the orbit paths.
+
+```vue
+<BloubBot state="orbit" color="purple">
+  <template #layer="{ frame, ink }">
+    <path :d="frame().bodyPath" :fill="ink()" />
+  </template>
+</BloubBot>
+```
+
+See the [API](https://github.com/meowsora/bloub/blob/main/docs/api.md), [animation controls](https://github.com/meowsora/bloub/blob/main/docs/animations.md), [server rendering guide](https://github.com/meowsora/bloub/blob/main/docs/ssr.md) and [component licenses](https://github.com/meowsora/bloub/blob/main/LICENSE).

@@ -3,4 +3,3 @@ dist/
 *.tgz
 /packages/*/LICENSE
 /packages/*/LICENSE-PLUSH.md
-/packages/vanilla/README.md

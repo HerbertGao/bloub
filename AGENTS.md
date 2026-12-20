@@ -41,7 +41,7 @@ Apply these rules to new and changed code, tests, templates and examples. Leave 
 - Run `pnpm assets` after changing WebP files or `tools/assets.ts`.
 - Run `pnpm verify` after code or configuration changes.
   Use `pnpm test:package` to check each installed package and build flat and plush examples separately.
-- Run only `pnpm build` in `prepack`. Running `pnpm verify` there would trigger another `npm pack`.
+- Run only `pnpm build` in `prepack`. Verification packs the workspace with lifecycle scripts disabled.
 - Exclude build output, tarballs and temporary projects from Git. Publish to npm only on explicit request.
 
 ## Git Commit
