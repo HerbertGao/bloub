@@ -59,7 +59,7 @@ interface PlushBotProps {
   expression?: ExpressionId | BotExpression
   /** How to switch characters, shapes or colors. Defaults to `flip`. Use `cut` to skip the animation. */
   transition?: PlushTransition
-  /** Multiplier for eye size and spacing. Defaults to 1. Set to 0 to hide the eyes. */
+  /** Set eye size and spacing manually. Omit to adapt narrow eyes to size, use 1 for no widening or 0 to hide. */
   eyeScale?: number
   /** Width and height of the SVG in CSS pixels. Defaults to 320. */
   size?: number
@@ -329,7 +329,8 @@ function PlushBot(props: PlushBotProps) {
   }, [])
 
   const base = body.face ?? NEUTRAL
-  const face = faceOf(state, base) ?? plushExpression(body.face, expression)
+  const autoSize = props.eyeScale === undefined ? props.size : undefined
+  const face = faceOf(state, base) ?? plushExpression(body.face, expression, autoSize)
 
   const pads = useMemo(
     () => (state === 'failed' ? failedPads(body.pads, base) : body.pads),
