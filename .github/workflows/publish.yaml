@@ -31,16 +31,8 @@ jobs:
         with:
           require-lockfile: true
       - run: pnpm verify
-      - name: Publish workspace packages in dependency order
-        run: |
-          tag=latest
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            tag=next
-          fi
-
-          while read -r archive; do
-            npm publish "$archive" --tag "$tag" --access public
-          done < <(jq -r '.[].filename' dist/packages/verified.json)
+      - name: Publish verified packages in dependency order
+        run: node tools/publish.ts
 
   release:
     needs: publish
