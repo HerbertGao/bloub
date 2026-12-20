@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { subscribeFrames } from './frameScheduler'
+import { subscribeFrames } from './scheduler.js'
 
 it('shares request ID zero and starts a fresh cadence after the last subscriber leaves', () => {
   const request = vi.fn<(cb: FrameRequestCallback) => number>().mockReturnValue(0)

@@ -5,7 +5,7 @@
       "#textures": ["./packages/plush/src/assets.ts"],
       "@meowsora/bloub": ["./packages/vanilla/src/index.ts"],
       "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
-      "@meowsora/bloub-core/dom": ["./packages/core/src/runtime/dom.ts"],
+      "@meowsora/bloub-core/dom": ["./packages/core/src/dom/index.ts"],
       "@meowsora/bloub-core/internal": ["./packages/core/src/internal.ts"],
       "@meowsora/bloub-core/runtime": ["./packages/core/src/runtime/index.ts"],
       "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],

@@ -1,6 +1,6 @@
-import { createPlayer } from './player.js'
-import { renderAvatar } from './render.js'
-import type { AvatarProps, BotLayerContext, Player } from './types.js'
+import { createPlayer } from '../runtime/player.js'
+import { renderAvatar } from '../runtime/render.js'
+import type { AvatarProps, BotLayerContext, Player } from '../runtime/types.js'
 import { node, patch, release, serialize, uniqueId } from './svg.js'
 import type { Child, SvgNode } from './svg.js'
 
@@ -179,5 +179,6 @@ function createFlatDom(initial: FlatOptions, uid = uniqueId()) {
   return { ...avatar, seek: player.seek, renderAt: player.renderAt }
 }
 
+export { attributeName } from './svg.js'
 export { attributes, createDom, createFlatDom, node, uniqueId }
 export type { Appearance, Child, FlatOptions, MountOptions, SvgNode }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from './engine'
-import type { Look } from './engine'
-import { EXPRESSION_BY_ID } from './expressions'
-import { REST_GAZE } from './face'
-import { SHAPE_BY_ID } from './shapes'
-import { SEQUENCE, STATES } from './states'
-import type { StateId } from './states'
+import { BotEngine } from './engine.js'
+import type { Look } from './engine.js'
+import { EXPRESSION_BY_ID } from './expressions.js'
+import { REST_GAZE } from './face.js'
+import { SHAPE_BY_ID } from './shapes.js'
+import { SEQUENCE, STATES } from './states.js'
+import type { StateId } from './states.js'
 
 function anchors(d: string): Array<[number, number]> {
   const out: Array<[number, number]> = []

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotEngine, BODY_RADIUS } from '@meowsora/bloub-core'
-import { radiusAtAngle } from '../../core/src/core/contour.js'
+import { radiusAtAngle } from '../../core/src/engine/contour.js'
 import { lerp, TAU, SHAPE_BY_ID } from '@meowsora/bloub-core/internal'
 import { DURATION, POP, SHRINK_TIME, PLUSH_TRANSITIONS, popCurve, transitionFrame } from './transition'
 

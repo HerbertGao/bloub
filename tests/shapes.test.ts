@@ -10,7 +10,7 @@ import {
   STATES,
 } from '@meowsora/bloub-core'
 import type { RenderedEye, StateId } from '@meowsora/bloub-core'
-import { eyeOffset } from '../packages/core/src/core/eyeFit.js'
+import { eyeOffset } from '../packages/core/src/engine/eyeFit.js'
 import { EXPRESSION_BY_ID, SHAPE_BY_ID } from '@meowsora/bloub-core/internal'
 
 const R = 100

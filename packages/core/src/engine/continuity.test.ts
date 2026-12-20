@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from './engine'
-import { EXPRESSION_BY_ID } from './expressions'
-import { REST_GAZE, liveliness } from './face'
-import { SHAPE_BY_ID } from './shapes'
-import { dotPulse, rotationAt, STATES } from './states'
+import { BotEngine } from './engine.js'
+import { EXPRESSION_BY_ID } from './expressions.js'
+import { REST_GAZE, liveliness } from './face.js'
+import { SHAPE_BY_ID } from './shapes.js'
+import { dotPulse, rotationAt, STATES } from './states.js'
 
 describe('animation continuity', () => {
   it('uses the sampled rotation of each state when choosing the direction of a turn', () => {

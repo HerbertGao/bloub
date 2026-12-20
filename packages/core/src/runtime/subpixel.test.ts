@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { RenderedEye } from '../core/engine'
-import { stabilizeEyes } from './subpixel'
+import type { RenderedEye } from '../engine/engine.js'
+import { stabilizeEyes } from './subpixel.js'
 
 function eyeConfig(e: number, f: number, b = -0.17): RenderedEye {
   return {

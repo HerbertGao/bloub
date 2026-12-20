@@ -1,4 +1,4 @@
-import type { RenderedEye } from '../core/engine.js'
+import type { RenderedEye } from '../engine/engine.js'
 
 // Movement below 1/32 of a physical pixel does not need a fresh eye transform.
 const PIXEL_TOLERANCE = 1 / 32

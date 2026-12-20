@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE, eyePoses } from './face'
-import type { HeadGaze } from './face'
+import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE, eyePoses } from './face.js'
+import type { HeadGaze } from './face.js'
 
 const MEASUREMENTS: Array<{
   name: string

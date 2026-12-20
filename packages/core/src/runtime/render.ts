@@ -1,8 +1,8 @@
-import { NOTIF_BLUE } from '../core/decor.js'
-import { BODY_RADIUS, HALF_VIEWBOX } from '../core/geometry.js'
-import { r2, r4 } from '../core/math.js'
-import { inkColor } from '../core/shapes.js'
-import type { BotFrame } from '../core/engine.js'
+import { NOTIF_BLUE } from '../engine/decor.js'
+import { BODY_RADIUS, HALF_VIEWBOX } from '../engine/geometry.js'
+import { r2, r4 } from '../engine/math.js'
+import { inkColor } from '../engine/shapes.js'
+import type { BotFrame } from '../engine/engine.js'
 import type { AvatarProps, BotLayerContext } from './types.js'
 
 /** Create native framework nodes without serializing SVG or wrapping a second tree. */

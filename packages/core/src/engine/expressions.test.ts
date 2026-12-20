@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from './engine'
-import type { RenderedEye } from './engine'
-import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions'
-import { radiusAtAngle } from './contour'
-import { SHAPE_BY_ID } from './shapes'
+import { BotEngine } from './engine.js'
+import type { RenderedEye } from './engine.js'
+import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions.js'
+import { radiusAtAngle } from './contour.js'
+import { SHAPE_BY_ID } from './shapes.js'
 
 function circle() {
   return SHAPE_BY_ID.get('circle')!.radii

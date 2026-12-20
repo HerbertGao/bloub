@@ -23,7 +23,7 @@
     ".": "./dist/index.js",
     "./runtime": "./dist/runtime/index.js",
     "./internal": "./dist/internal.js",
-    "./dom": "./dist/runtime/dom.js"
+    "./dom": "./dist/dom/index.js"
   },
   "publishConfig": {
     "access": "public"

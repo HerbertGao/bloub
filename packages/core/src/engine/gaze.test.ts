@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from './engine'
-import { EXPRESSIONS, EXPRESSION_BY_ID } from './expressions'
-import type { ExpressionId } from './expressions'
-import { SHAPE_BY_ID } from './shapes'
-import { lookTarget, PITCH, SPIN, SPIN_TIME, spinLook, TURN, YAW_MAX } from './gaze'
-import type { Aim } from './gaze'
+import { BotEngine } from './engine.js'
+import { EXPRESSIONS, EXPRESSION_BY_ID } from './expressions.js'
+import type { ExpressionId } from './expressions.js'
+import { SHAPE_BY_ID } from './shapes.js'
+import { lookTarget, PITCH, SPIN, SPIN_TIME, spinLook, TURN, YAW_MAX } from './gaze.js'
+import type { Aim } from './gaze.js'
 
 const MOODS: readonly ExpressionId[] = ['surprised', 'happy', 'laughing', 'excited', 'proud', 'unimpressed']
 

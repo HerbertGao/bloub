@@ -21,6 +21,11 @@ const names: Record<string, string> = {
 
 let nextId = 0
 
+/** Map a shared SVG property to its DOM attribute name. */
+function attributeName(key: string) {
+  return names[key] ?? key
+}
+
 function uniqueId(prefix = 'bloub') {
   return `${prefix}-${++nextId}`
 }
@@ -74,7 +79,7 @@ function serialize({ tag, attributes, children }: SvgNode): string {
     const value = attributeValue(attributes[key])
 
     if (value !== null) {
-      start += ` ${names[key] ?? key}="${escapeAttribute(value)}"`
+      start += ` ${attributeName(key)}="${escapeAttribute(value)}"`
     }
   }
 
@@ -82,7 +87,7 @@ function serialize({ tag, attributes, children }: SvgNode): string {
 }
 
 function setAttribute(element: Element, key: string, value: unknown) {
-  const name = names[key] ?? key
+  const name = attributeName(key)
   const text = attributeValue(value)
 
   if (text === null) {
@@ -117,7 +122,7 @@ function patch(parent: Element, tree: SvgNode, previous?: SvgNode, root?: SVGSVG
   if (old) {
     for (const key in old) {
       if (!(key in attributes) && isAttribute(key)) {
-        element.removeAttribute(names[key] ?? key)
+        element.removeAttribute(attributeName(key))
       }
     }
   }
@@ -170,5 +175,5 @@ function patch(parent: Element, tree: SvgNode, previous?: SvgNode, root?: SVGSVG
   return element
 }
 
-export { node, patch, release, serialize, uniqueId }
+export { attributeName, node, patch, release, serialize, uniqueId }
 export type { Child, SvgNode }

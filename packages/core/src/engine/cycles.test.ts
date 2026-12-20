@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { blockAt, defaultCycle, makeBlock, offsetOf, totalDuration } from './cycles'
-import { SEQUENCE, STATES, STATE_BY_ID } from './states'
+import { blockAt, defaultCycle, makeBlock, offsetOf, totalDuration } from './cycles.js'
+import { SEQUENCE, STATES, STATE_BY_ID } from './states.js'
 
 describe('default cycle', () => {
   it('creates independent blocks in the reference order with measured durations', () => {

@@ -1,9 +1,9 @@
-import type { BotFrame } from '../core/engine.js'
-import type { GazeScript } from '../core/gaze.js'
-import type { BotExpression, ExpressionId } from '../core/expressions.js'
-import type { ShapeId } from '../core/shapes.js'
-import type { Block } from '../core/cycles.js'
-import type { StateId } from '../core/states.js'
+import type { BotFrame } from '../engine/engine.js'
+import type { GazeScript } from '../engine/gaze.js'
+import type { BotExpression, ExpressionId } from '../engine/expressions.js'
+import type { ShapeId } from '../engine/shapes.js'
+import type { Block } from '../engine/cycles.js'
+import type { StateId } from '../engine/states.js'
 
 /** Common playback lifecycle used by both flat and textured avatars. */
 interface Player<Props, Frame> {

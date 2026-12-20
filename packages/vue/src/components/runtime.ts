@@ -1,6 +1,7 @@
 import { h, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import type { PropType, ShallowRef, VNode, VNodeChild } from 'vue'
 import type { BotExpression, ExpressionId, ShapeId } from '@meowsora/bloub-core'
+import { attributeName } from '@meowsora/bloub-core/dom'
 import type { Player } from '@meowsora/bloub-core/runtime'
 
 const commonProps = {
@@ -20,22 +21,11 @@ const commonProps = {
   initialPhase: Number,
 }
 
-// Vue passes SVG attribute names through to the browser as written.
-const names: Record<string, string> = {
-  strokeLinecap: 'stroke-linecap',
-  strokeLinejoin: 'stroke-linejoin',
-  strokeWidth: 'stroke-width',
-  stopColor: 'stop-color',
-  fillOpacity: 'fill-opacity',
-  colorInterpolationFilters: 'color-interpolation-filters',
-  crossOrigin: 'crossorigin',
-}
-
 function svgNode(tag: string, attributes: Record<string, unknown>, ...children: VNodeChild[]): VNode {
   for (const key in attributes) {
-    const name = names[key]
+    const name = attributeName(key)
 
-    if (name) {
+    if (name !== key) {
       attributes[name] = attributes[key]
       delete attributes[key]
     }

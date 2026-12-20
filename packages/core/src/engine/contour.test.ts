@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { TAU } from './math'
-import { PROFILE_SAMPLES } from './profiles'
-import { radiusAtAngle, silhouette } from './contour'
-import { SHAPES } from './shapes'
+import { TAU } from './math.js'
+import { PROFILE_SAMPLES } from './profiles.js'
+import { radiusAtAngle, silhouette } from './contour.js'
+import { SHAPES } from './shapes.js'
 
 const TRIANGLE = silhouette('triangle').radii
 
