@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { renderToReadableStream } from 'react-dom/server'
-import { BloubBot, BotEngine, defaultCycle } from '@meowsora/bloub'
-import { PLUSH_CHARACTERS, PlushBot } from '@meowsora/bloub/plush'
+import { BloubBot, BotEngine, defaultCycle } from '@meowsora/bloub-react'
+import { PLUSH_CHARACTERS, PlushBot } from '@meowsora/bloub-react/plush'
 
 async function renderAvatar(avatar: ReactNode) {
   const stream = await renderToReadableStream(avatar)

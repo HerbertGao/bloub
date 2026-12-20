@@ -3,5 +3,4 @@ dist/
 *.tgz
 /packages/*/LICENSE
 /packages/*/LICENSE-PLUSH.md
-
-/packages/react/README.md
+/packages/vanilla/README.md

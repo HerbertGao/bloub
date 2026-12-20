@@ -123,7 +123,7 @@ function renderLayer<Node>(
   const body = node(
     'g',
     {
-      onErrorCapture: (event: Event) => props.onImageError(event.target),
+      onErrorCapture: props.onImageError,
       opacity: frame.bodyAlpha,
       transform: sx === 1 && sy === 1 ? undefined : `scale(${sx},${sy})`,
     },

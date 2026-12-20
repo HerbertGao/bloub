@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BloubBot, EXPRESSIONS, defaultCycle } from '@meowsora/bloub'
-import type { BloubBotRef, StateId } from '@meowsora/bloub'
+import { BloubBot, EXPRESSIONS, defaultCycle } from '@meowsora/bloub-react'
+import type { BloubBotRef, StateId } from '@meowsora/bloub-react'
 
 function FlatAvatar() {
   const bot = useRef<BloubBotRef>(null)

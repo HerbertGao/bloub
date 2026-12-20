@@ -5,8 +5,10 @@ import { renderToReadableStream } from 'react-dom/server'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
-import { BloubBot as ReactFlat, POSES, STATES } from '@meowsora/bloub'
-import { PLUSH_STATES, PlushBot as ReactPlush } from '@meowsora/bloub/plush'
+import { BloubBot } from '@meowsora/bloub'
+import { PlushBot } from '@meowsora/bloub/plush'
+import { BloubBot as ReactFlat, POSES, STATES } from '@meowsora/bloub-react'
+import { PLUSH_STATES, PlushBot as ReactPlush } from '@meowsora/bloub-react/plush'
 import { BloubBot as VueFlat } from '@meowsora/bloub-vue'
 import { PlushBot as VuePlush } from '@meowsora/bloub-vue/plush'
 
@@ -46,7 +48,9 @@ it.each(STATES)('renders matching flat SVG geometry for $id', async ({ id }) => 
   const react = await renderReact(createElement(ReactFlat, props))
   const vue = await renderToString(h(VueFlat, props))
 
-  expect(geometry(vue)).toEqual(geometry(react))
+  const reference = geometry(react)
+  expect(geometry(vue)).toEqual(reference)
+  expect(geometry(BloubBot.renderToString(props))).toEqual(reference)
 })
 
 it.each(PLUSH_STATES)('renders matching plush SVG geometry for %s', async (state) => {
@@ -54,5 +58,7 @@ it.each(PLUSH_STATES)('renders matching plush SVG geometry for %s', async (state
   const react = await renderReact(createElement(ReactPlush, props))
   const vue = await renderToString(h(VuePlush, props))
 
-  expect(geometry(vue)).toEqual(geometry(react))
+  const reference = geometry(react)
+  expect(geometry(vue)).toEqual(reference)
+  expect(geometry(PlushBot.renderToString(props))).toEqual(reference)
 })

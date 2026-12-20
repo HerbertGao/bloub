@@ -13,8 +13,8 @@ rmSync(output, {
   force: true,
 })
 
-// Ship textures once per installation and retain the original React asset path.
-if (name === 'react' || name === 'vue') {
+// Each adapter resolves its textures relative to its own plush entry.
+if (name === 'vanilla' || name === 'react' || name === 'vue') {
   const plush = resolve(output, 'plush')
   mkdirSync(plush, {
     recursive: true,
@@ -37,6 +37,26 @@ for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
   copyFileSync(resolve(root, file), file)
 }
 
-if (name === 'react') {
+if (name === 'vanilla') {
   copyFileSync(resolve(root, 'README.md'), 'README.md')
+
+  // Direct browser imports must resolve without a bundler or an import map.
+  const { rolldown } = await import('rolldown')
+  const bundle = await rolldown({
+    input: {
+      browser: resolve(output, 'index.js'),
+      'plush/browser': resolve(output, 'plush/index.js'),
+    },
+    platform: 'browser',
+  })
+
+  try {
+    await bundle.write({
+      dir: output,
+      format: 'es',
+      minify: true,
+    })
+  } finally {
+    await bundle.close()
+  }
 }

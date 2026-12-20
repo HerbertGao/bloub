@@ -241,7 +241,7 @@ function createPlushPlayer(initial: PlushProps, assets: Readonly<Record<string, 
       dots: frozen ? track(state === 'thinking') : dots,
       zs: frozen ? track(state === 'asleep') : zs,
       // Ignore an error from the outgoing texture or an already replaced avatar.
-      onImageError(target: EventTarget | null) {
+      onImageError({ target }: Pick<Event, 'target'>) {
         if (!mounted || current() !== body) {
           return
         }

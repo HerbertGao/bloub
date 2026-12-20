@@ -7,8 +7,10 @@
       "@meowsora/bloub-core/internal/*": ["./packages/core/src/core/*.ts"],
       "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],
       "@meowsora/bloub-plush/internal/*": ["./packages/plush/src/*.ts"],
-      "@meowsora/bloub": ["./packages/react/src/index.ts"],
-      "@meowsora/bloub/plush": ["./packages/react/src/plush/index.ts"],
+      "@meowsora/bloub": ["./packages/vanilla/src/index.ts"],
+      "@meowsora/bloub/plush": ["./packages/vanilla/src/plush/index.ts"],
+      "@meowsora/bloub-react": ["./packages/react/src/index.ts"],
+      "@meowsora/bloub-react/plush": ["./packages/react/src/plush/index.ts"],
       "@meowsora/bloub-vue": ["./packages/vue/src/index.ts"],
       "@meowsora/bloub-vue/plush": ["./packages/vue/src/plush/index.ts"],
       "#textures": ["./packages/plush/src/assets.ts"]

@@ -1,6 +1,6 @@
 {
   "name": "@meowsora/bloub-plush",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "Shared Bloub texture loading, transitions and plush rendering.",
   "homepage": "https://bloub.meowsora.com/",
   "bugs": {

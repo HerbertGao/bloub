@@ -2,10 +2,10 @@
 
 Use the [playground](https://bloub.meowsora.com/) to compare shapes, expressions, and animations in both styles.
 
-| Component  | React                   | Vue                         | Choose it for                                           |
-| ---------- | ----------------------- | --------------------------- | ------------------------------------------------------- |
-| `BloubBot` | `@meowsora/bloub`       | `@meowsora/bloub-vue`       | Flat SVG shapes, animated outlines and timed sequences. |
-| `PlushBot` | `@meowsora/bloub/plush` | `@meowsora/bloub-vue/plush` | Textured characters, custom tints and transitions.      |
+| Avatar     | Vanilla JS              | React                         | Vue                         |
+| ---------- | ----------------------- | ----------------------------- | --------------------------- |
+| `BloubBot` | `@meowsora/bloub`       | `@meowsora/bloub-react`       | `@meowsora/bloub-vue`       |
+| `PlushBot` | `@meowsora/bloub/plush` | `@meowsora/bloub-react/plush` | `@meowsora/bloub-vue/plush` |
 
 Use `expression` for the resting face and `state` for what the avatar is doing. With `expression="curious"`, switching from `state="wink"` to `state="idle"` brings back the curious face.
 
@@ -30,7 +30,7 @@ Without props, both components render a 320 × 320 px circle in `ink` with a `ne
 | `color`      | `ink`, `cream`, `brown`, `red`, `orange`, `amber`, `green`, `turquoise`, `blue`, `purple`, `pink`, `gray`                                                             |
 | `expression` | `neutral`, `attentive`, `surprised`, `excited`, `happy`, `laughing`, `angry`, `sad`, `scared`, `wary`, `confused`, `curious`, `proud`, `shy`, `unimpressed`, `sleepy` |
 
-To build a picker, import `SHAPES`, `COLORS`, and `EXPRESSIONS` from `@meowsora/bloub`. Pass each item's `id` to the corresponding prop. Each color also has a `hex` value.
+To build a picker, import `SHAPES`, `COLORS`, and `EXPRESSIONS` from the flat entry for your environment. Pass each item's `id` to the corresponding prop. Each color also has a `hex` value.
 
 A custom `BotExpression` defines head orientation (`gaze`), eye spacing (`split`), and the shape of each eye (`eyes`). Give it a string `id` and pass a new object when the face changes.
 
@@ -104,7 +104,7 @@ Both components accept these controls. Time values are in seconds.
 For a still preview or a reduced motion setting, use `frozenAt`. The `POSES` export gives a suggested time for each flat state.
 
 ```tsx
-import { BloubBot, POSES } from '@meowsora/bloub'
+import { BloubBot, POSES } from '@meowsora/bloub-react'
 
 function WinkPreview() {
   return <BloubBot state="wink" frozenAt={POSES.wink} size={96} />
@@ -118,7 +118,7 @@ export { WinkPreview }
 Pass `playing` to `BloubBot` to loop the built-in sequence. To choose the order and timing, pass an array of blocks to `cycle`. Each block has a state and a positive duration in seconds, including the transition into that state. Use `makeBlock` for the state's default duration.
 
 ```tsx
-import { BloubBot, makeBlock } from '@meowsora/bloub'
+import { BloubBot, makeBlock } from '@meowsora/bloub-react'
 
 const cycle = [makeBlock('idle'), { state: 'thinking', duration: 3 }, makeBlock('wink')] as const
 
@@ -140,7 +140,7 @@ Passing `cycle={[]}` resets progress to zero and displays the selected `state`, 
 - Use `onBlockChange`, `onStateChange`, and `onElapsedChange` to display the current block, animation, and elapsed seconds within the block.
 - To build a timeline, use `totalDuration(cycle)` for its length, `offsetOf(cycle, index)` for a block's start, and `blockAt(cycle, seconds)` to locate a time. `blockAt` wraps in either direction.
 
-Pass a ref of type `BloubBotRef` to access the root `svg` and two playback methods.
+In React, pass a ref of type `BloubBotRef` to access the root `svg` and two playback methods. In vanilla JavaScript, access these directly on the instance. Vue exposes them on a template ref.
 
 | Method                | Effect                                                                                                     |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -154,6 +154,28 @@ Pass a `gaze` function that maps elapsed seconds to a `Look`. For a full turn, p
 Use `layer` to replace the body, eyes, particles, and badge with your own SVG content. Orbit paths still pass behind and in front of that content. The layer receives a `BotLayerContext` with `frame()` for geometry, `time()` for the displayed frame, and `clock()` for live playback.
 
 To sample geometry in plain TypeScript, import `BotEngine` from `@meowsora/bloub-core` and call `sample(seconds)`. It returns a `BotFrame` without advancing an internal clock. If a transition continues while playback is paused, call `setPoseTime(elapsed, now)` to restore the pose's elapsed seconds at the current time without restarting the transition.
+
+## Vanilla playback
+
+Pass a container element as `target` to `new BloubBot()` or `new PlushBot()`. Each instance appends its own `svg` to the container. Use `className` for CSS classes and a CSS string for `style`. Call `update()` with just the options that changed. Pass `undefined` to clear an option, for example to resume after a frozen frame.
+
+```js
+import { BloubBot } from '@meowsora/bloub'
+
+const bot = new BloubBot({
+  target: document.getElementById('avatar'),
+  size: 96,
+  playing: true,
+  frozenAt: 1,
+})
+
+bot.update({ frozenAt: undefined })
+bot.seek(1, 0.5)
+```
+
+For a custom flat avatar, pass `layer(context, group)`. Bloub calls it on each frame with a `BotLayerContext` and a persistent SVG `<g>`. Create your child elements once, then update their attributes. Call `destroy()` to stop animation, release listeners and remove the instance's SVG.
+
+For HTML initialization, `createAvatars()` reads the shape from `data-bloub`. It also accepts `data-color`, `data-expression`, `data-state`, `data-size`, `data-follow` and `aria-label`. Omit `data-follow` or set it to `"false"` to disable pointer tracking.
 
 ## Vue playback and slots
 
@@ -188,14 +210,28 @@ The template ref exposes `svg`, `seek(index, offset?)` and `renderAt(seconds)`. 
 
 ## Server rendering and plush assets
 
-Both frameworks support server rendering. Use Vue’s `createSSRApp` with the same initial props on the server and client. In React, you can render both avatars directly from a React Server Component. The engine, cycle helpers, and preset data also work on the server. For refs and function props such as `gaze`, `layer`, and playback callbacks, use a Client Component.
+In vanilla JavaScript, call `BloubBot.renderToString(options)` or `PlushBot.renderToString(options)` to produce static inline SVG without a DOM. Omit `target` and the browser-only `layer` callback. To animate the same avatar in the browser, remove the static SVG before mounting a new instance.
+
+```js
+import { BloubBot } from '@meowsora/bloub'
+
+const svg = BloubBot.renderToString({ shape: 'ghost', state: 'wink', frozenAt: 0.5 })
+```
+
+Use Vue’s `createSSRApp` with the same initial props on the server and client. In React, you can render both avatars directly from a React Server Component. The engine, cycle helpers, and preset data also work on the server. For refs and function props such as `gaze`, `layer`, and playback callbacks, use a Client Component.
 
 `BloubBot` renders its SVG directly in the initial HTML. `PlushBot` renders an SVG placeholder by default and loads the textures after hydration. The bundled WebP files use `new URL(..., import.meta.url)`, which bundlers such as Vite resolve at build time.
 
-To include a plush preset in the initial HTML, serve the contents of `node_modules/@meowsora/bloub/dist/plush/assets/` (React) or `node_modules/@meowsora/bloub-vue/dist/plush/assets/` (Vue) at a public URL such as `/avatars/`. Pass that URL, including the trailing slash, to `assetBase`.
+To include a plush preset in the initial HTML, serve the textures from the installed package at a public URL such as `/avatars/`. Pass that URL, including the trailing slash, to `assetBase`.
+
+| Environment | Texture directory                                       |
+| ----------- | ------------------------------------------------------- |
+| Vanilla JS  | `node_modules/@meowsora/bloub/dist/plush/assets/`       |
+| React       | `node_modules/@meowsora/bloub-react/dist/plush/assets/` |
+| Vue         | `node_modules/@meowsora/bloub-vue/dist/plush/assets/`   |
 
 ```tsx
-import { PlushBot } from '@meowsora/bloub/plush'
+import { PlushBot } from '@meowsora/bloub-react/plush'
 
 function ServerAvatar() {
   return <PlushBot character="nexo" assetBase="/avatars/" size={96} />

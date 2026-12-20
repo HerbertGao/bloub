@@ -187,13 +187,16 @@ importers:
     devDependencies:
       '@meowsora/bloub':
         specifier: workspace:*
-        version: link:packages/react
+        version: link:packages/vanilla
       '@meowsora/bloub-core':
         specifier: workspace:*
         version: link:packages/core
       '@meowsora/bloub-plush':
         specifier: workspace:*
         version: link:packages/plush
+      '@meowsora/bloub-react':
+        specifier: workspace:*
+        version: link:packages/react
       '@meowsora/bloub-vue':
         specifier: workspace:*
         version: link:packages/vue
@@ -224,6 +227,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      rolldown:
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -260,6 +266,15 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+
+  packages/vanilla:
+    dependencies:
+      '@meowsora/bloub-core':
+        specifier: workspace:*
+        version: link:../core
+      '@meowsora/bloub-plush':
+        specifier: workspace:*
+        version: link:../plush
 
   packages/vue:
     dependencies:

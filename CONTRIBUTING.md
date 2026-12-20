@@ -13,15 +13,15 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the URL printed by Vite. The playground renders both styles side by side. Switch between React and Vue in the header to compare the same settings. Select an animation to preview it, or select it again to replay it.
+Open the URL printed by Vite. The React playground renders both styles side by side. Select an animation to preview it, or select it again to replay it.
 
 ## Make a change
 
-- `src/components/` contains the React components and playback controls.
-- `src/core/` calculates animation frames. Keep it independent of React, the DOM, and the system clock.
-- `src/plush/` contains the textures, presets, and transitions. Run `pnpm assets` after changing the WebP files or `tools/assets.ts`.
-- `playground/` contains the interactive demo.
-- Component and engine tests live alongside the source. Run `pnpm build` to build the workspace in dependency order. The examples in `tests/react/` and `tests/vue/` exercise the packed adapters in isolated projects.
+- `packages/core/` calculates animation frames and provides the shared player. Keep the engine independent of frameworks, the DOM and the system clock.
+- `packages/plush/` contains the textures, presets and transitions. Run `pnpm assets` after changing the WebP files or `tools/assets.ts`.
+- `packages/vanilla/`, `packages/react/` and `packages/vue/` implement the public APIs for each environment.
+- `playground/` contains the interactive React demo.
+- Component and engine tests live alongside the source. Run `pnpm build` to build the workspace in dependency order. The examples in `tests/vanilla/`, `tests/react/` and `tests/vue/` exercise the packed adapters in isolated projects.
 
 For public API changes, update the types, [README](./README.md), and [avatar reference](./docs/avatars.md) together. Add a focused regression test for a bug fix.
 
@@ -33,12 +33,12 @@ Read the [component licenses](./LICENSE) before contributing. New plush contribu
 
 ## Submit a pull request
 
-Run `pnpm verify` before submitting. It checks formatting, linting, types, tests, and the playground build. It also checks server rendering and type declarations, confirms that each project installs only its own framework and checks that flat builds exclude plush code and images.
+Run `pnpm verify` before submitting. It checks formatting, linting, types, tests, and the playground build. It also checks server rendering and type declarations, checks that vanilla needs no framework and each adapter installs only its own framework and checks that flat builds exclude plush code and images.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) and write commit messages in English. In your pull request, describe the behavior that changed and how you verified it. Include a visual comparison for changes to appearance or motion.
 
 ## Prepare a release
 
-Set the same version in the root and all four workspace manifests. Move the release notes under a heading that matches that version, such as `## 1.2.0` or `## 1.2.0-rc.1`. Use `###` for subsections. Keep `## Unreleased` at the top for future changes.
+Set the same version in the root and all five workspace manifests. Move the release notes under a heading that matches that version, such as `## 1.2.0` or `## 1.2.0-rc.1`. Use `###` for subsections. Keep `## Unreleased` at the top for future changes.
 
-Run `node tools/release-notes.ts` to preview the entry. When you push the matching tag (for example, `v1.2.0`), CI runs the full verification suite, packs each workspace with pnpm to resolve its local dependencies, then publishes core, plush, React and Vue in that order. The GitHub Release uses the same notes and links to the full diff.
+Run `node tools/release-notes.ts` to preview the entry. When you push the matching tag (for example, `v1.2.0`), CI runs the full verification suite, packs each workspace with pnpm to resolve its local dependencies, then publishes core, plush, React, Vue and vanilla in that order. The GitHub Release uses the same notes and links to the full diff.

@@ -1,6 +1,6 @@
 {
   "name": "bloub-workspace",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,6 +20,7 @@
     "@meowsora/bloub": "workspace:*",
     "@meowsora/bloub-core": "workspace:*",
     "@meowsora/bloub-plush": "workspace:*",
+    "@meowsora/bloub-react": "workspace:*",
     "@meowsora/bloub-vue": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -30,6 +31,7 @@
     "oxlint": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "rolldown": "^1.5.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",

@@ -38,7 +38,7 @@ jobs:
             tag=next
           fi
 
-          for package in core plush react vue; do
+          for package in core plush react vue vanilla; do
             archive="$RUNNER_TEMP/bloub-$package.tgz"
             pnpm --dir "packages/$package" pack --out "$archive"
             npm publish "$archive" --tag "$tag" --access public

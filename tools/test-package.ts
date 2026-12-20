@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
-type Framework = 'react' | 'vue'
+type Framework = 'vanilla' | 'react' | 'vue'
 
 type Tarball = {
   name: string
@@ -45,8 +45,12 @@ function pack(name: Framework | 'core' | 'plush'): Tarball {
   const metadata = ['LICENSE', 'LICENSE-PLUSH.md', 'README.md', 'package.json']
   const entries = ['dist/index.js', 'dist/index.d.ts']
 
-  if (name === 'react' || name === 'vue') {
+  if (name !== 'core' && name !== 'plush') {
     entries.push('dist/plush/index.js', 'dist/plush/index.d.ts')
+  }
+
+  if (name === 'vanilla') {
+    entries.push('dist/browser.js', 'dist/plush/browser.js')
   }
 
   for (const file of [...metadata, ...entries]) {
@@ -57,7 +61,7 @@ function pack(name: Framework | 'core' | 'plush'): Tarball {
     assert(metadata.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path), `Unexpected ${path}`)
   }
 
-  if (name === 'vue' || name === 'react') {
+  if (name !== 'core' && name !== 'plush') {
     const dir = 'dist/plush/assets'
 
     for (const image of images) {
@@ -80,7 +84,10 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
   const tools = ['typescript', 'vite', '@types/node']
   const dependencies: Record<string, string> = {
     [adapter.name]: `file:${adapter.filename}`,
-    [framework]: installedVersion(framework),
+  }
+
+  if (framework !== 'vanilla') {
+    dependencies[framework] = installedVersion(framework)
   }
 
   if (framework === 'react') {
@@ -101,9 +108,16 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
   writeFileSync(join(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }))
   run(consumer, 'pnpm', 'install', '--ignore-scripts')
 
-  const other = framework === 'react' ? 'vue' : 'react'
   const store = readdirSync(join(consumer, 'node_modules/.pnpm'))
-  assert(!store.some((name) => name.startsWith(other + '@')), `${framework} installed ${other}`)
+
+  for (const peer of ['react', 'react-dom', 'vue']) {
+    const expected = framework === peer || (framework === 'react' && peer === 'react-dom')
+    assert.equal(
+      store.some((name) => name.startsWith(peer + '@')),
+      expected,
+      `${framework} dependency on ${peer}`,
+    )
+  }
 }
 
 function checkPackage(installed: string, tarball: Tarball) {
@@ -130,7 +144,7 @@ function checkPackage(installed: string, tarball: Tarball) {
 
   assert.deepEqual(
     clients,
-    tarball.name === '@meowsora/bloub'
+    tarball.name === '@meowsora/bloub-react'
       ? ['dist/components/BloubBot.js', 'dist/components/PlushBot.js']
       : [],
   )
@@ -173,6 +187,26 @@ async function checkInstalledImages(installed: string) {
   }
 }
 
+// Load just the files served by a static host, without npm package resolution.
+async function checkBrowserEntries(installed: string) {
+  const browser = join(workspace, 'browser')
+  cpSync(join(installed, 'dist'), browser, { recursive: true })
+
+  const flat = await import(pathToFileURL(join(browser, 'browser.js')).href)
+  assert.equal(typeof flat.createAvatars, 'function')
+  assert(flat.BloubBot.renderToString().includes('<mask'))
+
+  const entry = join(browser, 'plush/browser.js')
+  const plush = await import(pathToFileURL(entry).href)
+  const markup = plush.PlushBot.renderToString({ character: 'nexo', assetBase: '/avatars/' })
+  assert(markup.includes('/avatars/nexo-body.webp'))
+
+  const code = readFileSync(entry, 'utf8')
+  for (const image of images) {
+    assert(code.includes('./assets/' + image), `Missing browser URL for ${image}`)
+  }
+}
+
 function checkBrowserBuild(consumer: string, entry: 'flat' | 'plush') {
   const ext = existsSync(join(consumer, 'flat.tsx')) ? 'tsx' : 'ts'
   cpSync(join(consumer, `${entry}.${ext}`), join(consumer, 'main.tsx'))
@@ -204,7 +238,7 @@ try {
   const core = pack('core')
   const plush = pack('plush')
 
-  for (const framework of ['react', 'vue'] as const) {
+  for (const framework of ['vanilla', 'react', 'vue'] as const) {
     const adapter = pack(framework)
     const consumer = join(workspace, framework)
 
@@ -222,8 +256,9 @@ try {
     checkPackage(corePath, core)
     checkPackage(plushPath, plush)
 
-    if (framework === 'react') {
+    if (framework === 'vanilla') {
       checkAppearanceModules(consumer, plushPath, corePath)
+      await checkBrowserEntries(installed)
     }
 
     await checkInstalledImages(installed)

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
-import { PLUSH_CHARACTERS, PLUSH_SHAPES, PlushBot } from '@meowsora/bloub/plush'
-import type { PlushState } from '@meowsora/bloub/plush'
+import { PLUSH_CHARACTERS, PLUSH_SHAPES, PlushBot } from '@meowsora/bloub-react/plush'
+import type { PlushState } from '@meowsora/bloub-react/plush'
 
 const state: PlushState = 'thinking'
 
