@@ -1,5 +1,6 @@
 import { loadImage } from './image.js'
-import { tintRamp } from './tint.js'
+import { tintPixels } from './tint.js'
+import type { TintPart } from './tint.js'
 
 // Color pickers can generate many unique data URLs during a single drag.
 const MAX_TINTS = 32
@@ -19,9 +20,9 @@ function toDataUrl(blob: Blob): Promise<string> {
   })
 }
 
-// Cache the async tint once per asset and color. Failed requests can retry.
-function tinted(url: string, hex: string): Promise<string> {
-  const cacheKey = `${hex.toLowerCase()} ${url}`
+// Cache the async tint once per asset, color and part. Failed requests can retry.
+function tinted(url: string, hex: string, part: TintPart): Promise<string> {
+  const cacheKey = `${part} ${hex.toLowerCase()} ${url}`
   let pending = cache.get(cacheKey)
 
   if (!pending) {
@@ -37,16 +38,7 @@ function tinted(url: string, hex: string): Promise<string> {
       ctx.drawImage(img, 0, 0)
 
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const ramp = tintRamp(hex)
-      const px = data.data
-
-      for (let i = 0; i < px.length; i += 4) {
-        const g = px[i]! * 3
-        px[i] = ramp[g]!
-        px[i + 1] = ramp[g + 1]!
-        px[i + 2] = ramp[g + 2]!
-      }
-
+      tintPixels(data.data, hex, part)
       ctx.putImageData(data, 0, 0)
 
       return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92)).then(

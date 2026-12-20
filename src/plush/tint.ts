@@ -1,3 +1,5 @@
+type TintPart = 'body' | 'ball'
+
 // Median brightness of the neutral body assets.
 const GRAY_MIDPOINT = 0.55
 
@@ -48,4 +50,34 @@ function tintRamp(hex: string, { gamma, sheen } = TINT): Uint8ClampedArray {
   return out
 }
 
-export { GRAY_MIDPOINT, TINT, parseHex, tintRamp }
+// Fur calibration from Bloub v0.7.1 (MIT). Apply the curve to the rounded
+// sRGB channels once per ramp instead of raising every pixel to a power.
+const FUR_GAMMA = 1.18
+const EDGE_ALPHA = 22
+
+function tintPixels(pixels: Uint8ClampedArray, hex: string, part: TintPart) {
+  const ramp = tintRamp(hex)
+  const edge = part === 'body' ? EDGE_ALPHA : 0
+
+  if (part === 'body') {
+    for (let i = 0; i < ramp.length; i++) {
+      ramp[i] = Math.round(255 * (ramp[i]! / 255) ** FUR_GAMMA)
+    }
+  }
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    const channel = pixels[i]! * 3
+    pixels[i] = ramp[channel]!
+    pixels[i + 1] = ramp[channel + 1]!
+    pixels[i + 2] = ramp[channel + 2]!
+
+    // Fade the faintest fringe to transparent without clipping opaque fibers.
+    const alpha = pixels[i + 3]!
+    if (alpha < edge) {
+      pixels[i + 3] = Math.max(0, 2 * alpha - edge)
+    }
+  }
+}
+
+export { GRAY_MIDPOINT, TINT, parseHex, tintRamp, tintPixels }
+export type { TintPart }

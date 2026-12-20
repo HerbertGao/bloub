@@ -142,6 +142,18 @@ describe('plush body', () => {
     expect(eyeFrames.size).toBeGreaterThan(10)
   })
 
+  it('only applies fur contrast to custom bodies', async () => {
+    const bot = mountPlush()
+    await bot.render({ shape: 'circle', state: 'thinking', color: '#3b93f0', frozenAt: 1 })
+    expect(bot.load).toHaveBeenCalledWith('/avatars/shape-circle.webp', '#3b93f0', 'body')
+    expect(bot.load).toHaveBeenCalledWith('/avatars/ball.webp', '#3b93f0', 'ball')
+
+    bot.load.mockClear()
+    await bot.render({ character: 'nexo', state: 'notify', frozenAt: 1 })
+    expect(bot.load).toHaveBeenCalledTimes(1)
+    expect(bot.load).toHaveBeenCalledWith('/avatars/ball.webp', expect.any(String), 'ball')
+  })
+
   it('reveals the eyes only when the tinted body is ready', async () => {
     const bot = mountPlush()
     const tint = pendingImage<string>()
@@ -386,7 +398,7 @@ describe('plush asset changes', () => {
       shape: 'triangle',
       assetBase: '/missing/',
     })
-    expect(bot.load).toHaveBeenCalledWith('/missing/shape-triangle.webp', '#0a0a0c')
+    expect(bot.load).toHaveBeenCalledWith('/missing/shape-triangle.webp', '#0a0a0c', 'body')
     await bot.advance()
     expect(bot.body()?.getAttribute('href')).toBe('/avatars/nexo-body.webp')
     expect(eyesHidden(bot.host)).toBe(false)

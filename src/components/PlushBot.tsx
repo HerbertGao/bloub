@@ -40,6 +40,7 @@ import {
   padFadeToggle,
 } from '../plush/motion.js'
 import type { DotsTrack, PadFade } from '../plush/motion.js'
+import type { TintPart } from '../plush/tint.js'
 import { tinted } from '../plush/tintImage.js'
 import { DEFAULT_TRANSITION, DURATION, transitionFrame } from '../plush/transition.js'
 import type { PlushTransition } from '../plush/transition.js'
@@ -115,7 +116,7 @@ function settled(body: BodySpec, transition: PlushTransition): Change {
   }
 }
 
-function useTint(url: string, hex: string | null) {
+function useTint(part: TintPart, url: string, hex: string | null) {
   const [result, setResult] = useState<{
     url: string
     hex: string
@@ -139,12 +140,12 @@ function useTint(url: string, hex: string | null) {
       }
     }
 
-    void tinted(url, hex).then(finish, () => finish(null))
+    void tinted(url, hex, part).then(finish, () => finish(null))
 
     return () => {
       current = false
     }
-  }, [url, hex])
+  }, [part, url, hex])
 
   // Keep the last decoration available while it fades out.
   if (!hex) {
@@ -235,7 +236,7 @@ function PlushBot(props: PlushBotProps) {
   )
 
   const source = href(character?.body ?? shapeBody(shape))
-  const image = useTint(source, character ? null : ink)
+  const image = useTint('body', source, character ? null : ink)
   const url = character ? source : image
 
   const eyePads = character?.pads ?? genericPads
@@ -271,8 +272,8 @@ function PlushBot(props: PlushBotProps) {
   const body = change.switched ? change.after : change.before
   const [failed, setFailed] = useState<BodySpec>()
   const fallback = failed === change.after || (url === null && !change.after.url)
-  const dot = useTint(body.href(BALL), !fallback && state === 'thinking' ? body.ink : null)
-  const notif = useTint(body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null)
+  const dot = useTint('ball', body.href(BALL), !fallback && state === 'thinking' ? body.ink : null)
+  const notif = useTint('ball', body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null)
 
   // Only a live warp needs CORS access to both bodies. The initial SVG and frozen
   // previews can display ordinary cross-origin images without reading their pixels.
