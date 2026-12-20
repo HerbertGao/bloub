@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { checkBundledImages, images } from './assets.ts'
 
 type Tarball = {
@@ -80,6 +90,43 @@ function install(filename: string) {
   run('pnpm', 'install', '--ignore-scripts')
 }
 
+// Follow the installed ESM graph before loading any package entries. A helper
+// pulled in indirectly must meet the same constraints as its entry point.
+async function checkAppearanceModules(installed: string) {
+  const dist = pathToFileURL(join(installed, 'dist') + '/')
+  const hooks = registerHooks({
+    load(url, context, nextLoad) {
+      assert(url.startsWith(dist.href), `Appearance code loads an external dependency: ${url}`)
+      const source = readFileSync(new URL(url), 'utf8')
+      assert.doesNotMatch(
+        source,
+        /\b(document|window|Image|FileReader|OffscreenCanvas)\b|import\.meta|\.webp/,
+        url,
+      )
+
+      return nextLoad(url, context)
+    },
+  })
+
+  try {
+    await import(new URL('plush/appearance.js', dist).href)
+    await import(new URL('plush/tint.js', dist).href)
+  } finally {
+    hooks.deregister()
+  }
+}
+
+async function checkInstalledImages(installed: string) {
+  const plush = join(installed, 'dist/plush')
+  const { ASSET_URLS } = await import(pathToFileURL(join(plush, 'assets.js')).href)
+  assert.deepEqual(Object.keys(ASSET_URLS).sort(), images)
+
+  for (const file of images) {
+    const expected = pathToFileURL(realpathSync(join(plush, 'assets', file)))
+    assert.equal(ASSET_URLS[file], expected.href, `Incorrect installed URL for ${file}`)
+  }
+}
+
 function checkBrowserBuild(entry: 'flat' | 'plush') {
   cpSync(join(consumer, `${entry}.tsx`), join(consumer, 'main.tsx'))
   run('pnpm', 'exec', 'vite', 'build', '--logLevel', 'warn')
@@ -90,17 +137,20 @@ function checkBrowserBuild(entry: 'flat' | 'plush') {
 
   assert(scripts.length > 0, `No JavaScript emitted for ${entry}`)
 
-  if (entry === 'plush') {
-    return checkBundledImages(files)
-  }
+  const code = scripts.map((file) => readFileSync(join(folder, file), 'utf8')).join('\n')
 
-  assert(!files.some((name) => name.endsWith('.webp')), 'Flat entry pulls in images')
-
-  for (const file of scripts) {
-    const code = readFileSync(join(folder, file), 'utf8')
-
+  if (entry === 'flat') {
+    assert(!files.some((name) => name.endsWith('.webp')), 'Flat entry pulls in images')
     assert(!/\.webp|plush|data:image/i.test(code), 'Flat entry pulls in plush code or images')
+    return
   }
+
+  checkBundledImages(files)
+  const urls = new Set(
+    Array.from(code.matchAll(/["'`]\/assets\/([^"'`/]+\.webp)["'`]/g), (match) => match[1]),
+  )
+  const bundled = files.filter((name) => name.endsWith('.webp'))
+  assert.deepEqual(urls, new Set(bundled), 'Browser asset URLs must match the emitted WebP files')
 }
 
 try {
@@ -108,13 +158,16 @@ try {
 
   install(packed.filename)
 
-  const installed = join(consumer, 'node_modules/@meowsora/bloub')
+  const installed = realpathSync(join(consumer, 'node_modules/@meowsora/bloub'))
   const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
   assert.equal(manifest.license, 'MIT AND PolyForm-Noncommercial-1.0.0')
 
   for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
     assert.deepEqual(readFileSync(join(installed, file)), readFileSync(join(root, file)), file)
   }
+
+  await checkAppearanceModules(installed)
+  await checkInstalledImages(installed)
 
   const clients = packed.files
     .map((file) => file.path)
