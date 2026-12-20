@@ -11,10 +11,10 @@
     "build": "pnpm -r run build",
     "build:playground": "vite build playground && node tools/assets.ts --check-playground",
     "test": "vitest run",
-    "test:package": "node tools/test-package.ts",
+    "test:package": "pnpm build && node tools/test-package.ts",
     "lint": "oxlint .",
     "fmt": "oxfmt",
-    "verify": "pnpm fmt --check && pnpm lint && pnpm build && pnpm check && pnpm test && pnpm build:playground && pnpm test:package"
+    "verify": "pnpm fmt --check && pnpm lint && pnpm check && pnpm test && pnpm test:package && pnpm build:playground"
   },
   "devDependencies": {
     "@meowsora/bloub": "workspace:*",

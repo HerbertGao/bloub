@@ -38,11 +38,9 @@ jobs:
             tag=next
           fi
 
-          for package in core plush react vue solid svelte vanilla; do
-            archive="$RUNNER_TEMP/bloub-$package.tgz"
-            pnpm --dir "packages/$package" pack --out "$archive"
+          while read -r archive; do
             npm publish "$archive" --tag "$tag" --access public
-          done
+          done < <(jq -r '.[].filename' dist/packages/verified.json)
 
   release:
     needs: publish

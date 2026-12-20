@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -22,6 +23,7 @@ type Tarball = {
   name: string
   version: string
   filename: string
+  integrity: string
   files: { path: string }[]
 }
 
@@ -39,6 +41,7 @@ const minimumReleaseAgeExclude = JSON.parse(
 )
 
 const root = resolve(import.meta.dirname, '..')
+const archives = join(root, 'dist/packages')
 const workspace = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
 
 function run(consumer: string, command: string, ...args: string[]) {
@@ -48,12 +51,31 @@ function run(consumer: string, command: string, ...args: string[]) {
   })
 }
 
-function pack(name: Framework | 'core' | 'plush'): Tarball {
-  const output = execFileSync('pnpm', ['pack', '--json', '--pack-destination', workspace], {
-    cwd: join(root, 'packages', name),
-    encoding: 'utf8',
-  })
-  const tarball: Tarball = JSON.parse(output)
+function packWorkspace(): Tarball[] {
+  rmSync(archives, { recursive: true, force: true })
+  mkdirSync(archives, { recursive: true })
+  const output = execFileSync(
+    'pnpm',
+    [
+      '--filter',
+      './packages/*',
+      '-r',
+      'pack',
+      '--ignore-scripts',
+      '--json',
+      '--pack-destination',
+      archives,
+    ],
+    { cwd: root, encoding: 'utf8' },
+  )
+
+  return JSON.parse(output)
+}
+
+function checkArchive(tarballs: Tarball[], name: Framework | 'core' | 'plush') {
+  const id = name === 'vanilla' ? '@meowsora/bloub' : '@meowsora/bloub-' + name
+  const tarball = tarballs.find((item) => item.name === id)
+  assert(tarball, `Missing archive for ${id}`)
   const paths = new Set(tarball.files.map((file) => file.path))
   const metadata = ['LICENSE', 'LICENSE-PLUSH.md', 'README.md', 'package.json']
   const entries = ['dist/index.js', 'dist/index.d.ts']
@@ -270,11 +292,13 @@ function checkBrowserBuild(consumer: string, entry: 'flat' | 'plush') {
 }
 
 try {
-  const core = pack('core')
-  const plush = pack('plush')
+  const tarballs = packWorkspace()
+  const core = checkArchive(tarballs, 'core')
+  const plush = checkArchive(tarballs, 'plush')
+  const verified = [core, plush]
 
   for (const framework of Object.keys(peers) as Framework[]) {
-    const adapter = pack(framework)
+    const adapter = checkArchive(tarballs, framework)
     const consumer = join(workspace, framework)
 
     cpSync(join(root, 'tests', framework), consumer, {
@@ -307,8 +331,17 @@ try {
     checkBrowserBuild(consumer, 'flat')
     checkBrowserBuild(consumer, 'plush')
 
+    verified.push(adapter)
     console.log(`Verified ${framework} entries and ${images.length} WebP images.`)
   }
+  assert.equal(verified.length, tarballs.length)
+  const manifest = verified.map(({ name, version, filename, integrity }) => ({
+    name,
+    version,
+    filename,
+    integrity,
+  }))
+  writeFileSync(join(archives, 'verified.json'), JSON.stringify(manifest))
 } finally {
   rmSync(workspace, {
     recursive: true,

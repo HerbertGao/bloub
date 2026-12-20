@@ -41,4 +41,4 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) and w
 
 Set the same version in the root and all workspace manifests. Move the release notes under a heading that matches that version, such as `## 1.2.0` or `## 1.2.0-rc.1`. Use `###` for subsections. Keep `## Unreleased` at the top for future changes.
 
-Run `node tools/release-notes.ts` to preview the entry. When you push the matching tag (for example, `v1.2.0`), CI runs the full verification suite, packs each workspace with pnpm to resolve its local dependencies, then publishes core, plush, React, Vue, SolidJS, Svelte and vanilla in that order. The GitHub Release uses the same notes and links to the full diff.
+Run `node tools/release-notes.ts` to preview the entry. When you push the matching tag (for example, `v1.2.0`), CI runs the full verification suite, packs each workspace with pnpm to resolve its local dependencies, then publishes the verified tarballs in dependency order. The GitHub Release uses the same notes and links to the full diff.
