@@ -2,7 +2,7 @@
 
 Bloub is a React library for animated avatars in flat and plush styles. Change a prop to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
 
-[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [npm](https://www.npmjs.com/package/@meowsora/bloub)
+[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [Changelog](https://github.com/meowsora/bloub/blob/main/CHANGELOG.md) · [npm](https://www.npmjs.com/package/@meowsora/bloub)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/meowsora/bloub/main/docs/avatars-dark.webp" />
