@@ -1,52 +1,28 @@
-import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID } from '../core/expressions.js'
+import { DEFAULT_EXPRESSION, EXPRESSIONS, EXPRESSION_BY_ID } from '../core/expressions.js'
 import type { BotExpression, ExpressionId } from '../core/expressions.js'
 import type { EyeCfg } from '../core/states.js'
 
 const NEUTRAL = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
 
-// The plush neutral gaze and optical sizes follow Bloub v0.7.1 (MIT).
-const PLUSH_NEUTRAL: BotExpression = {
-  ...NEUTRAL,
-  gaze: { yaw: 12, pitch: 9, roll: -9 },
-}
-
-const sizes = new WeakMap<BotExpression, Map<number, BotExpression>>()
-
 function widen(eye: EyeCfg, gain: number): EyeCfg {
-  return {
-    ...eye,
-    w: eye.w * (1 + gain),
-    h: eye.h * (1 + gain * 0.33),
-  }
+  return { ...eye, w: eye.w * (1 + gain), h: eye.h * (1 + gain * 0.33) }
 }
 
-// Preserve object identity within each band so the engine can reuse eye offsets.
-function sizedFace(face: BotExpression, size: number): BotExpression {
+// Bloub v0.7.1 (MIT). Share each size across renders so eye offsets stay cached.
+function sizesFor(preset: BotExpression) {
+  const face = preset === NEUTRAL ? { ...preset, gaze: { yaw: 12, pitch: 9, roll: -9 } } : preset
   const [left, right] = face.eyes
+  const narrow = Math.max(left.w, right.w) <= 0.24
 
-  if (size > 70 || Math.max(left.w, right.w) > 0.24) {
-    return face
+  function variant(gain: number): BotExpression {
+    return narrow ? { ...face, eyes: [widen(left, gain), widen(right, gain)] } : face
   }
 
-  const gain = size <= 20 ? 0.34 : size <= 32 ? 0.22 : 0.15
-  let variants = sizes.get(face)
-
-  if (!variants) {
-    variants = new Map()
-    sizes.set(face, variants)
-  }
-
-  let variant = variants.get(gain)
-
-  if (!variant) {
-    variant = { ...face, eyes: [widen(left, gain), widen(right, gain)] }
-    variants.set(gain, variant)
-  }
-
-  return variant
+  return { tiny: variant(0.34), small: variant(0.22), medium: variant(0.15), large: face }
 }
 
-// Resolve the expression against the body currently visible during a transition.
+const faces = new Map(EXPRESSIONS.map((face) => [face.id, sizesFor(face)]))
+
 function plushExpression(
   character: BotExpression | null,
   expression?: ExpressionId | BotExpression,
@@ -56,15 +32,17 @@ function plushExpression(
     return expression
   }
 
-  const preset = EXPRESSION_BY_ID.get(expression ?? DEFAULT_EXPRESSION) ?? NEUTRAL
-
   if (character) {
-    return expression === undefined ? character : preset
+    return expression === undefined ? character : (EXPRESSION_BY_ID.get(expression) ?? NEUTRAL)
   }
 
-  const face = preset === NEUTRAL ? PLUSH_NEUTRAL : preset
+  const face = faces.get(expression ?? DEFAULT_EXPRESSION) ?? faces.get(DEFAULT_EXPRESSION)!
 
-  return size === undefined ? face : sizedFace(face, size)
+  if (size === undefined || size > 70) {
+    return face.large
+  }
+
+  return size <= 20 ? face.tiny : size <= 32 ? face.small : face.medium
 }
 
 export { NEUTRAL, plushExpression }
