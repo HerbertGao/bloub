@@ -1,5 +1,5 @@
-import { createFlatDom, uniqueId } from '@meowsora/bloub-core/internal/dom'
-import type { FlatOptions, MountOptions } from '@meowsora/bloub-core/internal/dom'
+import { createFlatDom, uniqueId } from '@meowsora/bloub-core/dom'
+import type { FlatOptions, MountOptions } from '@meowsora/bloub-core/dom'
 import type { BloubBotRef, BotLayerContext } from '@meowsora/bloub-core/runtime'
 
 /** Appearance, playback and event handlers for the flat avatar. */

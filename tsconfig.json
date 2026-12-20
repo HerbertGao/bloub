@@ -2,14 +2,15 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
-      "@meowsora/bloub-core/runtime": ["./packages/core/src/runtime/index.ts"],
-      "@meowsora/bloub-core/internal/dom": ["./packages/core/src/runtime/dom.ts"],
-      "@meowsora/bloub-core/internal/*": ["./packages/core/src/core/*.ts"],
-      "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],
-      "@meowsora/bloub-plush/internal/*": ["./packages/plush/src/*.ts"],
+      "#textures": ["./packages/plush/src/assets.ts"],
       "@meowsora/bloub": ["./packages/vanilla/src/index.ts"],
-      "@meowsora/bloub/plush": ["./packages/vanilla/src/plush/index.ts"],
+      "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
+      "@meowsora/bloub-core/dom": ["./packages/core/src/runtime/dom.ts"],
+      "@meowsora/bloub-core/internal": ["./packages/core/src/internal.ts"],
+      "@meowsora/bloub-core/runtime": ["./packages/core/src/runtime/index.ts"],
+      "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],
+      "@meowsora/bloub-plush/dom": ["./packages/plush/src/dom.ts"],
+      "@meowsora/bloub-plush/runtime": ["./packages/plush/src/runtime.ts"],
       "@meowsora/bloub-react": ["./packages/react/src/index.ts"],
       "@meowsora/bloub-react/plush": ["./packages/react/src/plush/index.ts"],
       "@meowsora/bloub-solid": ["./packages/solid/src/index.ts"],
@@ -18,7 +19,7 @@
       "@meowsora/bloub-svelte/plush": ["./packages/svelte/src/plush/index.ts"],
       "@meowsora/bloub-vue": ["./packages/vue/src/index.ts"],
       "@meowsora/bloub-vue/plush": ["./packages/vue/src/plush/index.ts"],
-      "#textures": ["./packages/plush/src/assets.ts"]
+      "@meowsora/bloub/plush": ["./packages/vanilla/src/plush/index.ts"]
     }
   },
   "include": ["packages/*/src", "playground", "tools", "tests/*.test.ts", "vitest.config.ts"]

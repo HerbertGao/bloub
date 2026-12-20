@@ -1,13 +1,19 @@
-import { DOT_PEAK, DOT_R, DOT_X } from '@meowsora/bloub-core/internal/decor'
-import { BotEngine, lerpLook } from '@meowsora/bloub-core/internal/engine'
-import type { Look } from '@meowsora/bloub-core/internal/engine'
-import { EXPRESSION_BY_ID } from '@meowsora/bloub-core/internal/expressions'
-import type { BotExpression } from '@meowsora/bloub-core/internal/expressions'
-import { blinkScale } from '@meowsora/bloub-core/internal/face'
-import { clamp, easings, lerp, TAU } from '@meowsora/bloub-core/internal/math'
-import { dotPulse, STATE_BY_ID } from '@meowsora/bloub-core/internal/states'
-import type { StateId } from '@meowsora/bloub-core/internal/states'
-import type { GazeScript } from '@meowsora/bloub-core/internal/gaze'
+import {
+  DOT_PEAK,
+  DOT_R,
+  DOT_X,
+  lerpLook,
+  EXPRESSION_BY_ID,
+  blinkScale,
+  clamp,
+  easings,
+  lerp,
+  TAU,
+  dotPulse,
+  STATE_BY_ID,
+} from '@meowsora/bloub-core/internal'
+import { BotEngine } from '@meowsora/bloub-core'
+import type { Look, BotExpression, StateId, GazeScript } from '@meowsora/bloub-core'
 import type { PlushPad, PlushState } from './catalogue.js'
 
 interface PadFade {

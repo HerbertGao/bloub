@@ -8,8 +8,8 @@ import { renderLayer, renderEye } from './layer.js'
 import { createWarp } from './warp.js'
 import type { Warp } from './warp.js'
 
-import { attributes, createDom, node, uniqueId } from '@meowsora/bloub-core/internal/dom'
-import type { Appearance, Child, SvgNode } from '@meowsora/bloub-core/internal/dom'
+import { attributes, createDom, node, uniqueId } from '@meowsora/bloub-core/dom'
+import type { Appearance, Child, SvgNode } from '@meowsora/bloub-core/dom'
 
 /** Texture, animation and root SVG options for the DOM renderer. */
 type PlushOptions = PlushProps & Appearance

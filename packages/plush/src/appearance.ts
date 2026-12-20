@@ -1,10 +1,6 @@
-import {
-  DEFAULT_EXPRESSION,
-  EXPRESSIONS,
-  EXPRESSION_BY_ID,
-} from '@meowsora/bloub-core/internal/expressions'
-import type { BotExpression, ExpressionId } from '@meowsora/bloub-core/internal/expressions'
-import type { EyeCfg } from '@meowsora/bloub-core/internal/states'
+import { DEFAULT_EXPRESSION, EXPRESSIONS } from '@meowsora/bloub-core'
+import { EXPRESSION_BY_ID } from '@meowsora/bloub-core/internal'
+import type { BotExpression, ExpressionId, EyeCfg } from '@meowsora/bloub-core'
 
 const NEUTRAL = EXPRESSION_BY_ID.get(DEFAULT_EXPRESSION)!
 

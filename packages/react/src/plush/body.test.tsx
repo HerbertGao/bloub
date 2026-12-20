@@ -3,8 +3,8 @@ import { StrictMode, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { PlushBody } from './body'
-import { transitionFrame } from '@meowsora/bloub-plush/internal/transition'
-import * as warp from '@meowsora/bloub-plush/internal/warp'
+import { transitionFrame } from '../../../plush/src/transition.js'
+import * as warp from '../../../plush/src/warp.js'
 
 const change = {
   before: { url: 'first.webp', radii: [1] },

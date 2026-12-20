@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { createPlushDom } from '@meowsora/bloub-plush/internal/dom'
+  import { createPlushDom } from '@meowsora/bloub-plush/dom'
   import { ASSET_URLS } from '#textures'
   import type { PlushBotProps } from '../props.js'
 

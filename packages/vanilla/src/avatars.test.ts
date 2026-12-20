@@ -2,8 +2,8 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { BloubBot, BotEngine, createAvatars } from './index.js'
 import { PlushBot } from './plush/index.js'
-import * as warp from '@meowsora/bloub-plush/internal/warp'
-import * as tint from '@meowsora/bloub-plush/internal/tintImage'
+import * as warp from '../../plush/src/warp.js'
+import * as tint from '../../plush/src/tintImage.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()

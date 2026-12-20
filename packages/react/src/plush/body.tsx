@@ -1,7 +1,6 @@
 import { createElement, useId, useLayoutEffect, useRef, useState } from 'react'
-import { renderBody, bodyImage, warpCanvas } from '@meowsora/bloub-plush/internal/body'
-import type { PlushBodyProps } from '@meowsora/bloub-plush/internal/body'
-import { createWarp } from '@meowsora/bloub-plush/internal/warp'
+import { renderBody, bodyImage, warpCanvas, createWarp } from '@meowsora/bloub-plush/runtime'
+import type { PlushBodyProps } from '@meowsora/bloub-plush/runtime'
 import { useElement } from '../components/runtime.js'
 
 function PlushBody(props: PlushBodyProps) {

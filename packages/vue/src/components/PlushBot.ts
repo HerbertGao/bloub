@@ -5,7 +5,7 @@ import type { BotLayerContext } from '@meowsora/bloub-core/runtime'
 import { ASSET_URLS } from '#textures'
 import { createPlushPlayer } from '@meowsora/bloub-plush'
 import type { PlushProps, PlushCharacterId, PlushState, PlushTransition } from '@meowsora/bloub-plush'
-import { renderEye, renderLayer } from '@meowsora/bloub-plush/internal/layer'
+import { renderEye, renderLayer } from '@meowsora/bloub-plush/runtime'
 import { plushBody } from '../plush/body.js'
 import { commonProps, svgNode, usePlayer } from './runtime.js'
 

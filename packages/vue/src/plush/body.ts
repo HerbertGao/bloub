@@ -1,8 +1,7 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, onUpdated, shallowRef } from 'vue'
 import type { PropType, VNodeChild } from 'vue'
-import { bodyImage, renderBody, warpCanvas } from '@meowsora/bloub-plush/internal/body'
-import type { PlushBodyProps } from '@meowsora/bloub-plush/internal/body'
-import { createWarp } from '@meowsora/bloub-plush/internal/warp'
+import { bodyImage, renderBody, warpCanvas, createWarp } from '@meowsora/bloub-plush/runtime'
+import type { PlushBodyProps } from '@meowsora/bloub-plush/runtime'
 import { svgNode } from '../components/runtime.js'
 
 const WarpCanvas = defineComponent({

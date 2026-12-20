@@ -1,7 +1,7 @@
-import type { MountOptions } from '@meowsora/bloub-core/internal/dom'
-import { uniqueId } from '@meowsora/bloub-core/internal/dom'
-import { createPlushDom } from '@meowsora/bloub-plush/internal/dom'
-import type { PlushOptions } from '@meowsora/bloub-plush/internal/dom'
+import type { MountOptions } from '@meowsora/bloub-core/dom'
+import { uniqueId } from '@meowsora/bloub-core/dom'
+import { createPlushDom } from '@meowsora/bloub-plush/dom'
+import type { PlushOptions } from '@meowsora/bloub-plush/dom'
 import { ASSET_URLS } from '#textures'
 
 /** Texture, animation and root SVG options for the vanilla avatar. */

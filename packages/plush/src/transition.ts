@@ -1,6 +1,5 @@
-import { BotEngine } from '@meowsora/bloub-core/internal/engine'
-import { clamp, easings } from '@meowsora/bloub-core/internal/math'
-import { NOTIF_TIME as POP, popCurve } from '@meowsora/bloub-core/internal/decor'
+import { BotEngine } from '@meowsora/bloub-core'
+import { clamp, easings, NOTIF_TIME as POP, popCurve } from '@meowsora/bloub-core/internal'
 
 /** Transition used when the plush body changes. Choose `cut` to switch immediately. */
 type PlushTransition = (typeof PLUSH_TRANSITIONS)[number]

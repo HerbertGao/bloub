@@ -1,6 +1,6 @@
 import { createUniqueId, untrack } from 'solid-js'
-import { createPlushDom } from '@meowsora/bloub-plush/internal/dom'
-import type { PlushOptions } from '@meowsora/bloub-plush/internal/dom'
+import { createPlushDom } from '@meowsora/bloub-plush/dom'
+import type { PlushOptions } from '@meowsora/bloub-plush/dom'
 import { ASSET_URLS } from '#textures'
 import { renderSvg } from './runtime.js'
 

@@ -1,5 +1,5 @@
-import { PROFILE_SAMPLES } from '@meowsora/bloub-core/internal/profiles'
-import { HALF_VIEWBOX } from '@meowsora/bloub-core/internal/geometry'
+import { PROFILE_SAMPLES } from '@meowsora/bloub-core/internal'
+import { HALF_VIEWBOX } from '@meowsora/bloub-core'
 
 interface WarpTextures {
   before: HTMLImageElement

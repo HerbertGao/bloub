@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { EXPRESSION_BY_ID } from '@meowsora/bloub-core/internal/expressions'
+import { EXPRESSION_BY_ID } from '@meowsora/bloub-core/internal'
 import { NEUTRAL, plushExpression } from './appearance'
 import { PLUSH_CHARACTERS } from './catalogue'
 

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from '@meowsora/bloub-core/internal/engine'
-import { radiusAtAngle } from '@meowsora/bloub-core/internal/contour'
-import { lerp, TAU } from '@meowsora/bloub-core/internal/math'
-import { BODY_RADIUS } from '@meowsora/bloub-core/internal/geometry'
-import { SHAPE_BY_ID } from '@meowsora/bloub-core/internal/shapes'
+import { BotEngine, BODY_RADIUS } from '@meowsora/bloub-core'
+import { radiusAtAngle } from '../../core/src/core/contour.js'
+import { lerp, TAU, SHAPE_BY_ID } from '@meowsora/bloub-core/internal'
 import { DURATION, POP, SHRINK_TIME, PLUSH_TRANSITIONS, popCurve, transitionFrame } from './transition'
 
 const STEP_SIZE = 1 / 240

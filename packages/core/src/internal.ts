@@ -1,0 +1,8 @@
+export { EXPRESSION_BY_ID } from './core/expressions.js'
+export { PROFILE_SAMPLES } from './core/profiles.js'
+export { DOT_PEAK, DOT_R, DOT_X, NOTIF_BLUE, NOTIF_TIME, popCurve } from './core/decor.js'
+export { TAU, clamp, easings, lerp, r2, r4 } from './core/math.js'
+export { SHAPE_BY_ID } from './core/shapes.js'
+export { lerpLook } from './core/engine.js'
+export { blinkScale } from './core/face.js'
+export { STATE_BY_ID, dotPulse } from './core/states.js'

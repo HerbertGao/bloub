@@ -7,8 +7,8 @@ import { BloubBot, BotEngine } from '../index.js'
 import type { BloubBotProps, BloubBotRef, BotLayerContext } from '../index.js'
 import { PlushBot } from '../plush/index.js'
 import type { PlushBotProps } from '../plush/index.js'
-import * as tint from '@meowsora/bloub-plush/internal/tintImage'
-import * as warp from '@meowsora/bloub-plush/internal/warp'
+import * as tint from '../../../plush/src/tintImage.js'
+import * as warp from '../../../plush/src/warp.js'
 
 let app: App | undefined
 

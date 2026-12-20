@@ -1,7 +1,5 @@
-import type { BotExpression } from '@meowsora/bloub-core/internal/expressions'
-import { SHAPES } from '@meowsora/bloub-core/internal/shapes'
-import type { ShapeId } from '@meowsora/bloub-core/internal/shapes'
-import type { EyeCfg } from '@meowsora/bloub-core/internal/states'
+import type { BotExpression, ShapeId, EyeCfg } from '@meowsora/bloub-core'
+import { SHAPES } from '@meowsora/bloub-core'
 
 /** Identifier of a preset character with its own textures, colors and face. */
 type PlushCharacterId = 'nexo' | 'vita' | 'cloe' | 'malu' | 'yoshi' | 'fred'

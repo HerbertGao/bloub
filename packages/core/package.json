@@ -22,8 +22,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./runtime": "./dist/runtime/index.js",
-    "./internal/*": "./dist/core/*.js",
-    "./internal/dom": "./dist/runtime/dom.js"
+    "./internal": "./dist/internal.js",
+    "./dom": "./dist/runtime/dom.js"
   },
   "publishConfig": {
     "access": "public"

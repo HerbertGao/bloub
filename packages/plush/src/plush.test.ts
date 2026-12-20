@@ -1,15 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { BotEngine } from '@meowsora/bloub-core/internal/engine'
+import { BotEngine, DEFAULT_EXPRESSION, EXPRESSIONS } from '@meowsora/bloub-core'
 import {
-  DEFAULT_EXPRESSION,
-  EXPRESSIONS,
   EXPRESSION_BY_ID,
-} from '@meowsora/bloub-core/internal/expressions'
-import { blinkScale } from '@meowsora/bloub-core/internal/face'
-import { SHAPE_BY_ID } from '@meowsora/bloub-core/internal/shapes'
-import { dotPulse, STATE_BY_ID } from '@meowsora/bloub-core/internal/states'
+  blinkScale,
+  SHAPE_BY_ID,
+  dotPulse,
+  STATE_BY_ID,
+} from '@meowsora/bloub-core/internal'
 import { ASSET_URLS } from './assets'
 import {
   BALL,

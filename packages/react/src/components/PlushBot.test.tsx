@@ -5,8 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { PlushBot } from './PlushBot'
 import type { PlushBotProps } from './PlushBot'
 import { ASSET_URLS } from '#textures'
-import { PLUSH_CHARACTER_BY_ID, PLUSH_STATES } from '@meowsora/bloub-plush/internal/catalogue'
-import * as tint from '@meowsora/bloub-plush/internal/tintImage'
+import { PLUSH_CHARACTER_BY_ID, PLUSH_STATES } from '../../../plush/src/catalogue.js'
+import * as tint from '../../../plush/src/tintImage.js'
 
 function bodyGeometry(host: HTMLElement) {
   const image = host.querySelector('svg image')!

@@ -10,12 +10,10 @@ const config = defineConfig({
     // Vite applies tsconfig paths to TypeScript importers, but not to .svelte files.
     alias: {
       ...resolve.alias,
-      '@meowsora/bloub-core/internal/dom': fileURLToPath(
+      '@meowsora/bloub-core/dom': fileURLToPath(
         new URL('./packages/core/src/runtime/dom.ts', import.meta.url),
       ),
-      '@meowsora/bloub-plush/internal/dom': fileURLToPath(
-        new URL('./packages/plush/src/dom.ts', import.meta.url),
-      ),
+      '@meowsora/bloub-plush/dom': fileURLToPath(new URL('./packages/plush/src/dom.ts', import.meta.url)),
     },
     conditions: ['browser', 'development', 'module'],
   },

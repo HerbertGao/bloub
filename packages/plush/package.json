@@ -22,7 +22,8 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./internal/*": "./dist/*.js"
+    "./runtime": "./dist/runtime.js",
+    "./dom": "./dist/dom.js"
   },
   "publishConfig": {
     "access": "public"

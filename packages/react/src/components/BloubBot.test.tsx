@@ -6,13 +6,9 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { BloubBot } from './BloubBot'
 import type { BloubBotRef, BloubBotProps } from './BloubBot'
-import { defaultCycle, makeBlock } from '@meowsora/bloub-core/internal/cycles'
-import type { BotFrame } from '@meowsora/bloub-core/internal/engine'
-import { spinLook } from '@meowsora/bloub-core/internal/gaze'
-import { BotEngine } from '@meowsora/bloub-core/internal/engine'
-import type { StateId } from '@meowsora/bloub-core/internal/states'
-import { EXPRESSION_BY_ID } from '@meowsora/bloub-core/internal/expressions'
-import { SHAPE_BY_ID } from '@meowsora/bloub-core/internal/shapes'
+import { defaultCycle, makeBlock, spinLook, BotEngine } from '@meowsora/bloub-core'
+import type { BotFrame, StateId } from '@meowsora/bloub-core'
+import { EXPRESSION_BY_ID, SHAPE_BY_ID } from '@meowsora/bloub-core/internal'
 
 function manualClock() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

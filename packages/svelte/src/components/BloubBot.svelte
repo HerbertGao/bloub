@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { createFlatDom } from '@meowsora/bloub-core/internal/dom'
+  import { createFlatDom } from '@meowsora/bloub-core/dom'
   import type { BloubBotProps } from '../props.js'
 
   const props: BloubBotProps = $props()

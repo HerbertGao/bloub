@@ -1,6 +1,6 @@
 import { createUniqueId, untrack } from 'solid-js'
-import { createFlatDom } from '@meowsora/bloub-core/internal/dom'
-import type { FlatOptions } from '@meowsora/bloub-core/internal/dom'
+import { createFlatDom } from '@meowsora/bloub-core/dom'
+import type { FlatOptions } from '@meowsora/bloub-core/dom'
 import type { BloubBotRef, BotLayerContext } from '@meowsora/bloub-core/runtime'
 import { renderSvg } from './runtime.js'
 

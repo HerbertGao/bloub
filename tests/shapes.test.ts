@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { plushExpression } from '@meowsora/bloub-plush/internal/appearance'
-import { BotEngine } from '@meowsora/bloub-core/internal/engine'
-import type { RenderedEye } from '@meowsora/bloub-core/internal/engine'
-import { eyeOffset } from '@meowsora/bloub-core/internal/eyeFit'
-import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from '@meowsora/bloub-core/internal/expressions'
-import { lookTarget } from '@meowsora/bloub-core/internal/gaze'
-import { DEFAULT_SHAPE, SHAPES, SHAPE_BY_ID } from '@meowsora/bloub-core/internal/shapes'
-import { STATES } from '@meowsora/bloub-core/internal/states'
-import type { StateId } from '@meowsora/bloub-core/internal/states'
+import { plushExpression } from '../packages/plush/src/appearance.js'
+import {
+  BotEngine,
+  EXPRESSIONS,
+  blendExpression,
+  lookTarget,
+  DEFAULT_SHAPE,
+  SHAPES,
+  STATES,
+} from '@meowsora/bloub-core'
+import type { RenderedEye, StateId } from '@meowsora/bloub-core'
+import { eyeOffset } from '../packages/core/src/core/eyeFit.js'
+import { EXPRESSION_BY_ID, SHAPE_BY_ID } from '@meowsora/bloub-core/internal'
 
 const R = 100
 const NEUTRAL = EXPRESSION_BY_ID.get('neutral')!
