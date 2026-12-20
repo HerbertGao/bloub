@@ -33,7 +33,7 @@ Read the [component licenses](./LICENSE) before contributing. New plush contribu
 
 ## Submit a pull request
 
-Run `pnpm verify` before submitting. It checks formatting, linting, types, tests, and the playground build. It also checks server rendering and type declarations, checks that vanilla needs no framework and each adapter installs only its own framework and checks that flat builds exclude plush code and images.
+Run `pnpm verify` before submitting. With Chrome installed, use `BLOUB_BROWSER=1 pnpm verify` to run the same browser checks as CI. It checks formatting, linting, types, tests, and the playground build. It also checks server rendering and type declarations, checks that vanilla needs no framework and each adapter installs only its own framework and checks that flat builds exclude plush code and images.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) and write commit messages in English. In your pull request, describe the behavior that changed and how you verified it. Include a visual comparison for changes to appearance or motion.
 

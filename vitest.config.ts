@@ -15,9 +15,25 @@ const config = defineConfig({
       ),
       '@meowsora/bloub-plush/dom': fileURLToPath(new URL('./packages/plush/src/dom.ts', import.meta.url)),
     },
-    conditions: ['browser', 'development', 'module'],
   },
   test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          include: ['tests/rendering.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        resolve: {
+          conditions: ['browser', 'development', 'module'],
+        },
+        test: {
+          exclude: ['**/node_modules/**', 'tests/rendering.test.ts'],
+        },
+      },
+    ],
     server: {
       deps: {
         inline: ['solid-js', '@solidjs/web', '@solidjs/signals', 'svelte'],

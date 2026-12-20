@@ -14,6 +14,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright-core'
+import { checkRendering } from './browser.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
@@ -291,6 +293,8 @@ function checkBrowserBuild(consumer: string, entry: 'flat' | 'plush') {
   assert.deepEqual(urls, new Set(bundled), 'Browser asset URLs must match the emitted WebP files')
 }
 
+const browser = process.env.BLOUB_BROWSER ? await chromium.launch({ channel: 'chrome' }) : undefined
+
 try {
   const tarballs = packWorkspace()
   const core = checkArchive(tarballs, 'core')
@@ -328,8 +332,12 @@ try {
     }
 
     run(consumer, 'node', 'compiled/runtime.js')
-    checkBrowserBuild(consumer, 'flat')
-    checkBrowserBuild(consumer, 'plush')
+    for (const entry of ['flat', 'plush'] as const) {
+      checkBrowserBuild(consumer, entry)
+      if (browser) {
+        await checkRendering(browser, consumer, entry)
+      }
+    }
 
     verified.push(adapter)
     console.log(`Verified ${framework} entries and ${images.length} WebP images.`)
@@ -343,6 +351,7 @@ try {
   }))
   writeFileSync(join(archives, 'verified.json'), JSON.stringify(manifest))
 } finally {
+  await browser?.close()
   rmSync(workspace, {
     recursive: true,
     force: true,
