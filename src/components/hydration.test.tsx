@@ -17,6 +17,7 @@ afterEach(() => {
 it.each([
   ['burst particles', () => <BloubBot state="burst" frozenAt={0.58} />],
   ['thinking dots', () => <BloubBot state="thinking" frozenAt={0.12} />],
+  ['small tinted face', () => <PlushBot size={20} shape="ghost" assetBase="/avatars/" frozenAt={0} />],
   ['blinking eyelids', () => <PlushBot character="nexo" assetBase="/avatars/" frozenAt={1.44} />],
   [
     'scaled eyes',

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { plushExpression } from '../plush/appearance'
 import { BotEngine } from './engine'
 import type { RenderedEye } from './engine'
 import { eyeOffset } from './eyeFit'
@@ -225,11 +226,15 @@ describe('custom body shapes', () => {
     }
   })
 
-  it('keeps eyes inside and apart at rest and when tracking a pointer', () => {
+  it('keeps flat and responsive plush eyes inside and apart at rest and when tracking a pointer', () => {
     const failures: string[] = []
+    const faces = new Set([
+      ...EXPRESSIONS,
+      ...[20, 32, 70, 96].flatMap((size) => EXPRESSIONS.map(({ id }) => plushExpression(null, id, size))),
+    ])
 
     for (const shape of SHAPES) {
-      for (const expr of EXPRESSIONS) {
+      for (const expr of faces) {
         const engine = new BotEngine(R, 'idle', shape.radii, expr)
 
         function check(label: string) {
@@ -238,9 +243,9 @@ describe('custom body shapes', () => {
           const [left, right] = frame.eyes.map(eyeContour)
 
           if (!left || !right || Math.max(...left.map((p) => p.x)) >= Math.min(...right.map((p) => p.x))) {
-            failures.push(`${shape.id}/${expr.id} ${label} missing or overlapping`)
+            failures.push(`${shape.id}/${expr.id} w=${expr.eyes[0].w} ${label} missing or overlapping`)
           } else if ([...left, ...right].some((p) => !inside(body, p.x, p.y))) {
-            failures.push(`${shape.id}/${expr.id} ${label} outside`)
+            failures.push(`${shape.id}/${expr.id} w=${expr.eyes[0].w} ${label} outside`)
           }
         }
 

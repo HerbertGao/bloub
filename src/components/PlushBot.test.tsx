@@ -222,6 +222,47 @@ describe('plush body', () => {
   })
 })
 
+describe('responsive plush eyes', () => {
+  it('updates frozen eyes immediately without requesting new textures or animation frames', async () => {
+    const bot = mountPlush()
+
+    async function preview(size: number, eyeScale?: number) {
+      await bot.render({ shape: 'ghost', expression: 'attentive', size, eyeScale, frozenAt: 0 })
+      expect(bot.running()).toBe(false)
+      return bot.host.querySelector('svg svg')!.getAttribute('width')
+    }
+
+    const large = await preview(96)
+    const tiny = await preview(20)
+    expect(Number(tiny)).toBeGreaterThan(Number(large))
+    expect(await preview(16)).toBe(tiny)
+    expect(await preview(20, 1)).toBe(large)
+    expect(await preview(20, 1.2)).toBe(large)
+    expect(bot.host.querySelector('g[transform*="scale(1.2)"]')).toBeTruthy()
+    expect(await preview(20)).toBe(tiny)
+    expect(bot.load).toHaveBeenCalledOnce()
+    expect(bot.images).toHaveLength(2)
+  })
+
+  it('finishes a flip with responsive eyes on the new body', async () => {
+    const bot = mountPlush()
+    const props = { shape: 'triangle', expression: 'curious' } as const
+
+    await bot.render({ character: 'vita', size: 96 })
+    await bot.advance()
+    await bot.render({ ...props, size: 96 })
+    await bot.advance(5)
+    await bot.render({ ...props, size: 20 })
+    expect(bot.body()?.getAttribute('href')).toContain('vita-body')
+    await bot.advance()
+    expect(bot.running()).toBe(false)
+    expect(bot.body()?.getAttribute('href')).toContain('shape-triangle')
+    const width = bot.host.querySelector('svg svg')!.getAttribute('width')
+    await bot.render({ ...props, size: 20, frozenAt: 0 })
+    expect(Number(width)).toBeCloseTo(Number(bot.host.querySelector('svg svg')!.getAttribute('width')), 2)
+  })
+})
+
 describe('plush asset changes', () => {
   it.each([
     ['flip', 'vita-body'],

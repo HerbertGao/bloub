@@ -121,6 +121,26 @@ describe('BloubBot React', () => {
     expect(onElapsedChange).toHaveBeenCalledTimes(fps)
   })
 
+  it('switches active frame caps without retaining the previous cadence', () => {
+    const onElapsedChange = vi.fn()
+    const { timer, update } = player({ playing: true, fps: 60, onElapsedChange })
+    let ms = 0
+
+    for (const fps of [60, 30, 15, 0]) {
+      update({ playing: true, fps, onElapsedChange })
+      timer.advance(ms)
+      onElapsedChange.mockClear()
+
+      for (let i = 0; i < 60; i++) {
+        vi.advanceTimersByTime(1000 / 60)
+        ms += 1000 / 60
+        timer.advance(ms)
+      }
+
+      expect(onElapsedChange).toHaveBeenCalledTimes(fps || 60)
+    }
+  })
+
   it('sleeps between low-rate frames until the cap is removed', () => {
     const { timer, update } = player({ playing: true, fps: 30 })
     timer.advance(16)
