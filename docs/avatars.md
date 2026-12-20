@@ -40,12 +40,12 @@ On `BloubBot`, `paper` sets the color behind the eyes and affects distant partic
 
 ### Plush characters and transitions
 
-On `PlushBot`, choose a `character` to use its artwork, color, and default face. The preset overrides `shape` and `color`. You can still set `expression` to change the resting face.
+On `PlushBot`, a `character` supplies the artwork and default face, overriding `shape` and `color`. You can still set `expression`. See the [component licenses](../LICENSE) for plush usage terms.
 
 | Prop         | Options                                                                                                                                         |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `character`  | `nexo`, `vita`, `cloe`, `malu`, `yoshi`, `fred`. Omit it to customize the body.                                                                 |
-| `eyeScale`   | Omit for automatic sizing. Set a multiplier for eye size and spacing, or use `0` to hide the eyes.                                              |
+| `eyeScale`   | Override [automatic sizing](#small-plush-avatars) with a multiplier for eye size and spacing.                                                   |
 | `transition` | Animation when changing the character, shape, or color. Choose `flip` (default), `pop`, `warp`, or `dissolve`. Use `cut` to skip the animation. |
 
 The current avatar stays visible until the new body and eye textures are ready. If a replacement fails to load, the current avatar stays in place. Only `warp` uses WebGL 2. If WebGL initialization fails, the avatar switches without animating.
@@ -54,11 +54,9 @@ The plush entry exports `PLUSH_CHARACTERS` with each preset's details. `PLUSH_SH
 
 ### Small plush avatars
 
-To compare sizes in the playground, select **Match flat**, choose **Neutral**, then freeze the animation and move the size slider down to 16 px.
+Pass the display width in CSS pixels as `size`. For example, `<PlushBot shape="ghost" size={24} />` widens the default eyes by 22%. Resizing with CSS alone leaves the proportions unchanged.
 
-For a tinted shape, set `size` to the width you display in CSS pixels. If a stylesheet scales the SVG, pass the final width to the component when possible. The sizing calculation uses the prop, so server and client can select the same face before layout.
-
-In `idle` and `thinking`, Bloub widens narrow eyes and adds a little height while keeping the original spacing. Both eyes must be narrow. Wide eyes, the six character presets, and custom `BotExpression` objects keep their proportions.
+In `idle` and `thinking`, `PlushBot` widens both eyes and adds a little height without changing their spacing. This applies only to tinted shapes with two narrow eyes. Character presets and custom `BotExpression` objects keep their proportions.
 
 | Display width         | Extra eye width |
 | --------------------- | --------------: |
@@ -67,26 +65,7 @@ In `idle` and `thinking`, Bloub widens narrow eyes and adds a little height whil
 | Over 32 through 70 px |             15% |
 | Over 70 px or omitted |              0% |
 
-```tsx
-import { PlushBot } from '@meowsora/bloub/plush'
-
-function SmallAvatars() {
-  return (
-    <>
-      <PlushBot shape="ghost" color="purple" size={24} />
-      <PlushBot shape="ghost" color="purple" size={24} eyeScale={1} />
-    </>
-  )
-}
-
-export { SmallAvatars }
-```
-
-The first ghost uses automatic sizing. The second keeps the original eye dimensions. Any explicit `eyeScale` overrides automatic widening. For example, `eyeScale={1.2}` scales both eye size and spacing by 20%. Use `eyeScale={0}` to hide the eyes.
-
-The neutral face on a tinted body looks closer to the center at every size. Tinted fur has stronger contrast and a softer transparent fringe. Preset body textures, thinking dots, and notification balls keep their original colors.
-
-See the [component licenses](../LICENSE) for the MIT and PolyForm Noncommercial terms.
+Set `eyeScale` to override automatic sizing. Use `1` for the original proportions, `1.2` to increase eye size and spacing by 20%, or `0` to hide the eyes.
 
 ## Animation states
 
