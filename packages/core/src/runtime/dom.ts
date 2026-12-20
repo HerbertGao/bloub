@@ -1,0 +1,183 @@
+import { createPlayer } from './player.js'
+import { renderAvatar } from './render.js'
+import type { AvatarProps, BotLayerContext, Player } from './types.js'
+import { node, patch, release, serialize, uniqueId } from './svg.js'
+import type { Child, SvgNode } from './svg.js'
+
+/** DOM options common to both avatar styles. */
+interface Appearance {
+  /** CSS classes for the root SVG. */
+  className?: string
+  /** Inline CSS for the root SVG. */
+  style?: string
+}
+
+/** Mount an avatar inside this element, preserving existing content. */
+interface MountOptions {
+  /** The container that will receive the SVG. */
+  target: Element
+}
+
+interface FrameRenderer<Props, Frame> {
+  render(props: Props, frame: Frame, uid: string): SvgNode
+  // Return true to redraw once if a browser capability is unavailable.
+  afterRender?(): boolean
+  dispose?(): void
+}
+
+type Root = MountOptions | { svg: SVGSVGElement }
+
+/** DOM-specific flat appearance and optional custom SVG layer. */
+interface FlatOptions extends Omit<AvatarProps, 'cut'>, Appearance {
+  /** Draw into a persistent SVG group between the orbit paths in the browser. */
+  layer?: (context: BotLayerContext, group: SVGGElement) => void
+}
+
+function attributes(props: Appearance) {
+  return {
+    class: props.className,
+    style: props.style,
+  }
+}
+
+/** Attach the same player to a framework-owned SVG or a new vanilla SVG. */
+function createDom<Props extends { frozenAt?: number }, Frame>(
+  initial: Props,
+  player: Player<Props, Frame>,
+  renderer: FrameRenderer<Props, Frame>,
+  uid: string,
+) {
+  function render() {
+    return renderer.render(initial, player.frame(), uid)
+  }
+
+  function preview() {
+    const tree = render()
+    return { attributes: tree.attributes, content: tree.children.map(serialize).join('') }
+  }
+
+  function mount(root: Root) {
+    const owned = 'target' in root
+    const target = owned ? root.target : root.svg
+
+    if (!target || target.nodeType !== 1) {
+      throw new TypeError('Bloub requires a target element')
+    }
+
+    let props = initial
+    let tree = render()
+
+    // A framework retains ownership of the root across hydration and teardown.
+    if (!owned) {
+      target.replaceChildren()
+    }
+
+    const svg = patch(target, tree, undefined, owned ? undefined : root.svg) as SVGSVGElement
+
+    if (owned) {
+      target.appendChild(svg)
+    }
+
+    let destroyed = false
+    let stopObserving: (() => void) | undefined
+
+    function draw() {
+      if (destroyed) {
+        return
+      }
+
+      const next = renderer.render(props, player.frame(), uid)
+      patch(target, next, tree)
+      tree = next
+      if (renderer.afterRender?.()) {
+        draw()
+      }
+    }
+
+    function observe() {
+      stopObserving?.()
+      stopObserving = props.frozenAt === undefined ? player.observe(svg) : undefined
+    }
+
+    const unsubscribe = player.subscribe(draw)
+    const unmount = player.mount(svg)
+    observe()
+
+    function update(changes: Props) {
+      if (destroyed) {
+        return
+      }
+
+      const frozen = props.frozenAt !== undefined
+      props = owned ? { ...props, ...changes } : changes
+      const before = tree
+      player.update(props)
+
+      if (frozen !== (props.frozenAt !== undefined)) {
+        observe()
+      }
+
+      // Color, label and size changes can leave the sampled frame untouched.
+      if (before === tree) {
+        draw()
+      }
+    }
+
+    function destroy() {
+      if (destroyed) {
+        return
+      }
+
+      destroyed = true
+      unsubscribe()
+      stopObserving?.()
+      unmount()
+      renderer.dispose?.()
+      release(tree)
+
+      if (owned) {
+        svg.remove()
+      }
+    }
+
+    return { svg, update, destroy, active: () => !destroyed }
+  }
+
+  return { preview, mount, renderToString: () => serialize(render()) }
+}
+
+/** Prepare a flat avatar for server rendering or client mounting. */
+function createFlatDom(initial: FlatOptions, uid = uniqueId()) {
+  const player = createPlayer(initial)
+  const avatar = createDom(
+    initial,
+    player,
+    {
+      render(next: FlatOptions, frame, uid) {
+        const { layer } = next
+
+        return renderAvatar<Child, SvgNode>(
+          node,
+          next,
+          player,
+          frame,
+          uid,
+          attributes(next),
+          layer
+            ? (context) =>
+                node('g', {
+                  key: 'custom',
+                  ref: (group: SVGGElement) => layer(context, group),
+                })
+            : undefined,
+        )
+      },
+    },
+    uid,
+  )
+
+  return { ...avatar, seek: player.seek, renderAt: player.renderAt }
+}
+
+export { attributes, createDom, createFlatDom, node, uniqueId }
+export type { Appearance, Child, FlatOptions, MountOptions, SvgNode }

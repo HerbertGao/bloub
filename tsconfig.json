@@ -4,6 +4,7 @@
     "paths": {
       "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
       "@meowsora/bloub-core/runtime": ["./packages/core/src/runtime/index.ts"],
+      "@meowsora/bloub-core/internal/dom": ["./packages/core/src/runtime/dom.ts"],
       "@meowsora/bloub-core/internal/*": ["./packages/core/src/core/*.ts"],
       "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],
       "@meowsora/bloub-plush/internal/*": ["./packages/plush/src/*.ts"],
@@ -11,6 +12,8 @@
       "@meowsora/bloub/plush": ["./packages/vanilla/src/plush/index.ts"],
       "@meowsora/bloub-react": ["./packages/react/src/index.ts"],
       "@meowsora/bloub-react/plush": ["./packages/react/src/plush/index.ts"],
+      "@meowsora/bloub-solid": ["./packages/solid/src/index.ts"],
+      "@meowsora/bloub-solid/plush": ["./packages/solid/src/plush/index.ts"],
       "@meowsora/bloub-vue": ["./packages/vue/src/index.ts"],
       "@meowsora/bloub-vue/plush": ["./packages/vue/src/plush/index.ts"],
       "#textures": ["./packages/plush/src/assets.ts"]

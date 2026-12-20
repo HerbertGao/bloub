@@ -14,7 +14,7 @@ rmSync(output, {
 })
 
 // Each adapter resolves its textures relative to its own plush entry.
-if (name === 'vanilla' || name === 'react' || name === 'vue') {
+if (name !== 'core' && name !== 'plush') {
   const plush = resolve(output, 'plush')
   mkdirSync(plush, {
     recursive: true,

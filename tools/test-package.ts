@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
-type Framework = 'vanilla' | 'react' | 'vue'
+type Framework = 'vanilla' | 'react' | 'vue' | 'solid'
 
 type Tarball = {
   name: string
@@ -24,6 +24,18 @@ type Tarball = {
   filename: string
   files: { path: string }[]
 }
+
+const peers: Record<Framework, string[]> = {
+  vanilla: [],
+  react: ['react', 'react-dom'],
+  vue: ['vue'],
+  solid: ['solid-js', '@solidjs/web'],
+}
+
+const minimumReleaseAgeExclude = JSON.parse(
+  execFileSync('pnpm', ['config', 'get', 'minimumReleaseAgeExclude', '--json'], { encoding: 'utf8' }) ||
+    '[]',
+)
 
 const root = resolve(import.meta.dirname, '..')
 const workspace = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
@@ -86,13 +98,16 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
     [adapter.name]: `file:${adapter.filename}`,
   }
 
-  if (framework !== 'vanilla') {
-    dependencies[framework] = installedVersion(framework)
+  for (const peer of peers[framework]) {
+    dependencies[peer] = installedVersion(peer)
   }
 
   if (framework === 'react') {
     tools.push('@types/react', '@types/react-dom')
-    dependencies['react-dom'] = installedVersion('react-dom')
+  }
+
+  if (framework === 'solid') {
+    tools.push('@solidjs/vite-plugin')
   }
 
   const manifest = {
@@ -105,15 +120,19 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
   const overrides = Object.fromEntries(shared.map((pkg) => [pkg.name, `file:${pkg.filename}`]))
 
   writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest))
-  writeFileSync(join(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }))
+  writeFileSync(
+    join(consumer, 'pnpm-workspace.yaml'),
+    JSON.stringify({ overrides, minimumReleaseAgeExclude }),
+  )
   run(consumer, 'pnpm', 'install', '--ignore-scripts')
 
   const store = readdirSync(join(consumer, 'node_modules/.pnpm'))
 
-  for (const peer of ['react', 'react-dom', 'vue']) {
-    const expected = framework === peer || (framework === 'react' && peer === 'react-dom')
+  for (const peer of Object.values(peers).flat()) {
+    const expected = peers[framework].includes(peer)
+    const prefix = peer.replace('/', '+') + '@'
     assert.equal(
-      store.some((name) => name.startsWith(peer + '@')),
+      store.some((name) => name.startsWith(prefix)),
       expected,
       `${framework} dependency on ${peer}`,
     )
@@ -238,7 +257,7 @@ try {
   const core = pack('core')
   const plush = pack('plush')
 
-  for (const framework of ['vanilla', 'react', 'vue'] as const) {
+  for (const framework of Object.keys(peers) as Framework[]) {
     const adapter = pack(framework)
     const consumer = join(workspace, framework)
 

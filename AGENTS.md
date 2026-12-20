@@ -5,10 +5,10 @@ Use English throughout the repository, including filenames, code, documentation 
 ## Library
 
 - Support browser and server rendering from `@meowsora/bloub` (vanilla JS), `@meowsora/bloub-react`,
-  `@meowsora/bloub-vue` and their `/plush` entries.
+  `@meowsora/bloub-vue`, `@meowsora/bloub-solid` and their `/plush` entries.
   Flat-only builds must exclude plush code and images.
 - Keep React external. Match its version range in `peerDependencies` and `devDependencies`.
-- Keep Vue external in the Vue adapter. Keep the vanilla package free of framework dependencies.
+- Keep Vue and Solid external in their respective adapters. Keep the vanilla package free of framework dependencies.
 - Build with `tsconfig.lib.json`. Use `.js` in relative module paths so Node can resolve the compiled files.
 - Keep public exports, types and README examples in sync.
 - Keep the engine independent of React, the DOM and wall-clock time. Preserve measured constants.

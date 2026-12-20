@@ -1,19 +1,19 @@
 Bloub licensing by component
 
 The MIT License below covers the flat entries (@meowsora/bloub,
-@meowsora/bloub-react and @meowsora/bloub-vue), the shared animation
-engine and all other material except the new plush contributions described
-here.
+@meowsora/bloub-react, @meowsora/bloub-vue and @meowsora/bloub-solid),
+the shared animation engine and all other material except the new plush
+contributions described here.
 
 The PolyForm Noncommercial License 1.0.0 in LICENSE-PLUSH.md covers new
 plush contributions made after commit e712fad5e593ee1718ea0973622210b90e2ebb28
 in this repository. These include additions and changes to src/plush/ and
 src/components/PlushBot.tsx (now packages/plush/ and the plush-specific
-components and rendering code in packages/vanilla/, packages/react/ and
-packages/vue/), plush-specific artwork, examples and documentation, and
+components and rendering code in packages/vanilla/, packages/react/,
+packages/vue/ and packages/solid/), plush-specific artwork, examples and documentation, and
 their compiled or bundled forms in @meowsora/bloub-plush,
-@meowsora/bloub/plush, @meowsora/bloub-react/plush and
-@meowsora/bloub-vue/plush. Shared code retains its MIT license when
+@meowsora/bloub/plush, @meowsora/bloub-react/plush, @meowsora/bloub-vue/plush
+and @meowsora/bloub-solid/plush. Shared code retains its MIT license when
 imported by a plush entry.
 Copyright (c) 2026 MeowSora
 

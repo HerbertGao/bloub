@@ -104,11 +104,12 @@ function release(tree: SvgNode) {
   }
 }
 
-function patch(parent: Element, tree: SvgNode, previous?: SvgNode) {
+function patch(parent: Element, tree: SvgNode, previous?: SvgNode, root?: SVGSVGElement) {
   const { tag, attributes, children } = tree
   const old = previous?.attributes
   const document = parent.ownerDocument
   const element =
+    root ??
     previous?.element ??
     (tag === 'canvas' ? document.createElement('canvas') : document.createElementNS(namespace, tag))
   tree.element = element

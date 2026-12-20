@@ -2,10 +2,12 @@
 
 Use the [playground](https://bloub.meowsora.com/) to compare shapes, expressions, and animations in both styles.
 
-| Avatar     | Vanilla JS              | React                         | Vue                         |
-| ---------- | ----------------------- | ----------------------------- | --------------------------- |
-| `BloubBot` | `@meowsora/bloub`       | `@meowsora/bloub-react`       | `@meowsora/bloub-vue`       |
-| `PlushBot` | `@meowsora/bloub/plush` | `@meowsora/bloub-react/plush` | `@meowsora/bloub-vue/plush` |
+| Environment | `BloubBot`              | `PlushBot`                    |
+| ----------- | ----------------------- | ----------------------------- |
+| Vanilla JS  | `@meowsora/bloub`       | `@meowsora/bloub/plush`       |
+| React       | `@meowsora/bloub-react` | `@meowsora/bloub-react/plush` |
+| Vue         | `@meowsora/bloub-vue`   | `@meowsora/bloub-vue/plush`   |
+| SolidJS     | `@meowsora/bloub-solid` | `@meowsora/bloub-solid/plush` |
 
 Use `expression` for the resting face and `state` for what the avatar is doing. With `expression="curious"`, switching from `state="wink"` to `state="idle"` brings back the curious face.
 
@@ -19,7 +21,7 @@ Without props, both components render a 320 × 320 px circle in `ink` with a `ne
 | `shape`              | Resting body outline, such as `ghost` or `octopus`.                                                               |
 | `color`              | Body color. Use a palette name or a six-digit hex value such as `#3b93f0`.                                        |
 | `expression`         | A face preset or a custom `BotExpression` object.                                                                 |
-| `className`, `style` | CSS classes and inline styles on the root SVG. Use `class` and `style` in Vue.                                    |
+| `className`, `style` | CSS classes and inline styles on the root SVG. Use `class` and `style` in Vue and SolidJS.                        |
 | `ariaLabel`          | Accessible name for the SVG. If the avatar conveys status, describe it in words, such as "Assistant is thinking". |
 
 ### Presets
@@ -193,7 +195,7 @@ const current = ref<StateId>('idle')
 
 <template>
   <BloubBot ref="avatar" playing @state-change="current = $event" />
-  <button @click="avatar?.seek(1)">Jump to thinking</button>
+  <button @click="avatar()?.seek(1)">Jump to thinking</button>
   <output>{{ current }}</output>
 </template>
 ```
@@ -207,6 +209,31 @@ The template ref exposes `svg`, `seek(index, offset?)` and `renderAt(seconds)`. 
   </template>
 </BloubBot>
 ```
+
+## SolidJS playback
+
+Use Solid 2 and the `@solidjs/web` JSX types. Pass a callback to `ref` on `BloubBot` to receive a `BloubBotRef` with `svg`, `seek` and `renderAt`. On `PlushBot`, the ref receives the SVG itself. For a browser-only custom flat layer, draw into the persistent group supplied to `layer(context, group)`.
+
+```tsx
+import { createSignal } from 'solid-js'
+import { BloubBot } from '@meowsora/bloub-solid'
+import type { BloubBotRef } from '@meowsora/bloub-solid'
+
+function Timeline() {
+  const [avatar, setAvatar] = createSignal<BloubBotRef>()
+
+  return (
+    <>
+      <BloubBot playing ref={setAvatar} />
+      <button onClick={() => avatar?.seek(1)}>Jump to thinking</button>
+    </>
+  )
+}
+
+export { Timeline }
+```
+
+For SSR, use `renderToString` and `hydrate` from `@solidjs/web` with the same initial props.
 
 ## Server rendering and plush assets
 
@@ -229,6 +256,7 @@ To include a plush preset in the initial HTML, serve the textures from the insta
 | Vanilla JS  | `node_modules/@meowsora/bloub/dist/plush/assets/`       |
 | React       | `node_modules/@meowsora/bloub-react/dist/plush/assets/` |
 | Vue         | `node_modules/@meowsora/bloub-vue/dist/plush/assets/`   |
+| SolidJS     | `node_modules/@meowsora/bloub-solid/dist/plush/assets/` |
 
 ```tsx
 import { PlushBot } from '@meowsora/bloub-react/plush'

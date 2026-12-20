@@ -15,12 +15,13 @@ import { PlushBot } from '@meowsora/bloub-react/plush'
 
 If you copy WebP files for server rendering, update the source directory to `node_modules/@meowsora/bloub-react/dist/plush/assets/`.
 
-### Vanilla JavaScript and Vue
+### New environments
 
 - Mount flat and plush avatars with `new BloubBot({ target })` and `new PlushBot({ target })`. Use `update()` for changes, `destroy()` for cleanup and the static `renderToString()` methods for server rendering.
 - Use `createAvatars()` to initialize elements marked with `data-bloub`. The package includes browser modules for sites without a bundler.
 - Added Vue 3.5 support through `@meowsora/bloub-vue` and `@meowsora/bloub-vue/plush`, including server rendering, playback controls and the `layer` slot.
-- The three packages share the same animation engine and texture playback through a pnpm workspace.
+- Added SolidJS 2 components in `@meowsora/bloub-solid` and `@meowsora/bloub-solid/plush` with reactive props, server rendering and playback refs.
+- All adapters share the same animation engine and texture playback through a pnpm workspace.
 
 ## 2.0.1
 
