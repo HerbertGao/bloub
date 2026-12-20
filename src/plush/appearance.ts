@@ -25,18 +25,20 @@ const faces = new Map(EXPRESSIONS.map((face) => [face.id, sizesFor(face)]))
 
 function plushExpression(
   character: BotExpression | null,
-  expression?: ExpressionId | BotExpression,
+  expression?: ExpressionId | BotExpression | null,
   size?: number,
 ): BotExpression {
-  if (typeof expression === 'object') {
-    return expression
+  const requested = expression ?? character ?? DEFAULT_EXPRESSION
+
+  if (typeof requested === 'object') {
+    return requested
   }
 
   if (character) {
-    return expression === undefined ? character : (EXPRESSION_BY_ID.get(expression) ?? NEUTRAL)
+    return EXPRESSION_BY_ID.get(requested) ?? NEUTRAL
   }
 
-  const face = faces.get(expression ?? DEFAULT_EXPRESSION) ?? faces.get(DEFAULT_EXPRESSION)!
+  const face = faces.get(requested) ?? faces.get(DEFAULT_EXPRESSION)!
 
   if (size === undefined || size > 70) {
     return face.large

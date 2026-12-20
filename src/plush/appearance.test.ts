@@ -14,6 +14,12 @@ it('keeps the visible character face unless an expression is supplied', () => {
   }
 })
 
+it('treats a null expression from JavaScript like an omitted prop', () => {
+  for (const face of [null, ...PLUSH_CHARACTERS.map((character) => character.face)]) {
+    expect(plushExpression(face, null, 20)).toBe(plushExpression(face, undefined, 20))
+  }
+})
+
 it('centers the neutral plush gaze without changing the shared expression', () => {
   const face = plushExpression(null)
   expect(face.gaze).toEqual({ yaw: 12, pitch: 9, roll: -9 })
