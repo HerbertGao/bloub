@@ -9,7 +9,7 @@ import {
   dotPulse,
   STATE_BY_ID,
 } from '@meowsora/bloub-core/internal'
-import { ASSET_URLS } from './assets'
+import { ASSET_URLS } from './assets.js'
 import {
   BALL,
   GENERIC_PAD,

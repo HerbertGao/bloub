@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "#textures": ["./packages/plush/src/assets.ts"],
+      "#textures": ["./packages/plush/src/assets"],
       "@meowsora/bloub": ["./packages/vanilla/src/index.ts"],
       "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
       "@meowsora/bloub-core/dom": ["./packages/core/src/dom/index.ts"],

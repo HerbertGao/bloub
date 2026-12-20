@@ -1,15 +1,14 @@
 import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vitest/config'
-import { resolve } from './playground/resolve.js'
 
 const config = defineConfig({
   plugins: [svelte({ configFile: false })],
   resolve: {
-    ...resolve,
+    tsconfigPaths: true,
     // Vite applies tsconfig paths to TypeScript importers, but not to .svelte files.
     alias: {
-      ...resolve.alias,
+      '#textures': fileURLToPath(new URL('./packages/plush/src/assets.js', import.meta.url)),
       '@meowsora/bloub-core/dom': fileURLToPath(
         new URL('./packages/core/src/dom/index.ts', import.meta.url),
       ),
