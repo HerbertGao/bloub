@@ -50,11 +50,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--verify-tag --generate-notes)
+          flags=(--verify-tag)
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' HEAD^)
+          if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' HEAD^ 2>/dev/null); then
+            flags+=(--generate-notes --notes-start-tag "$previous")
+          else
+            # The published v1.0.0 tag predates the upstream history restoration.
+            # Use its identical snapshot on main until the next stable tag.
+            previous=64151ad194bbab6495396c7eeb4b462e97b70382
+            git merge-base --is-ancestor "$previous" HEAD^
+          fi
           notes=$(git log --no-merges --format='- %s (%h)' "$previous..HEAD")
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}" \
-            --notes-start-tag "$previous" --notes "$notes"
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" --notes "$notes"
