@@ -2,12 +2,13 @@
 
 Use the [playground](https://bloub.meowsora.com/) to compare shapes, expressions, and animations in both styles.
 
-| Environment | `BloubBot`              | `PlushBot`                    |
-| ----------- | ----------------------- | ----------------------------- |
-| Vanilla JS  | `@meowsora/bloub`       | `@meowsora/bloub/plush`       |
-| React       | `@meowsora/bloub-react` | `@meowsora/bloub-react/plush` |
-| Vue         | `@meowsora/bloub-vue`   | `@meowsora/bloub-vue/plush`   |
-| SolidJS     | `@meowsora/bloub-solid` | `@meowsora/bloub-solid/plush` |
+| Environment | `BloubBot`               | `PlushBot`                     |
+| ----------- | ------------------------ | ------------------------------ |
+| Vanilla JS  | `@meowsora/bloub`        | `@meowsora/bloub/plush`        |
+| React       | `@meowsora/bloub-react`  | `@meowsora/bloub-react/plush`  |
+| Vue         | `@meowsora/bloub-vue`    | `@meowsora/bloub-vue/plush`    |
+| SolidJS     | `@meowsora/bloub-solid`  | `@meowsora/bloub-solid/plush`  |
+| Svelte      | `@meowsora/bloub-svelte` | `@meowsora/bloub-svelte/plush` |
 
 Use `expression` for the resting face and `state` for what the avatar is doing. With `expression="curious"`, switching from `state="wink"` to `state="idle"` brings back the curious face.
 
@@ -21,7 +22,7 @@ Without props, both components render a 320 × 320 px circle in `ink` with a `ne
 | `shape`              | Resting body outline, such as `ghost` or `octopus`.                                                               |
 | `color`              | Body color. Use a palette name or a six-digit hex value such as `#3b93f0`.                                        |
 | `expression`         | A face preset or a custom `BotExpression` object.                                                                 |
-| `className`, `style` | CSS classes and inline styles on the root SVG. Use `class` and `style` in Vue and SolidJS.                        |
+| `className`, `style` | CSS classes and inline styles on the root SVG. Use `class` and `style` in Vue, SolidJS and Svelte.                |
 | `ariaLabel`          | Accessible name for the SVG. If the avatar conveys status, describe it in words, such as "Assistant is thinking". |
 
 ### Presets
@@ -235,6 +236,26 @@ export { Timeline }
 
 For SSR, use `renderToString` and `hydrate` from `@solidjs/web` with the same initial props.
 
+## Svelte playback
+
+In Svelte 5, use `bind:this` to access `svg`, `seek` and `renderAt` on a flat avatar. A plush avatar exposes `svg`. Pass callbacks such as `onStateChange` as props. Use `layer(context, group)` to draw a custom flat layer in the browser.
+
+```svelte
+<script lang="ts">
+  import { BloubBot } from '@meowsora/bloub-svelte'
+  import type { BloubBotRef, StateId } from '@meowsora/bloub-svelte'
+
+  let avatar: BloubBotRef
+  let state = $state<StateId>('idle')
+</script>
+
+<BloubBot bind:this={avatar} playing onStateChange={(next) => state = next} />
+<button onclick={() => avatar.seek(1)}>Jump to thinking</button>
+<output>{state}</output>
+```
+
+SvelteKit and the Svelte Vite plugin compile the components for your app. A Node server can use `render` from `svelte/server` directly with the package's server entry.
+
 ## Server rendering and plush assets
 
 In vanilla JavaScript, call `BloubBot.renderToString(options)` or `PlushBot.renderToString(options)` to produce static inline SVG without a DOM. Omit `target` and the browser-only `layer` callback. To animate the same avatar in the browser, remove the static SVG before mounting a new instance.
@@ -251,12 +272,13 @@ Use Vue’s `createSSRApp` with the same initial props on the server and client.
 
 To include a plush preset in the initial HTML, serve the textures from the installed package at a public URL such as `/avatars/`. Pass that URL, including the trailing slash, to `assetBase`.
 
-| Environment | Texture directory                                       |
-| ----------- | ------------------------------------------------------- |
-| Vanilla JS  | `node_modules/@meowsora/bloub/dist/plush/assets/`       |
-| React       | `node_modules/@meowsora/bloub-react/dist/plush/assets/` |
-| Vue         | `node_modules/@meowsora/bloub-vue/dist/plush/assets/`   |
-| SolidJS     | `node_modules/@meowsora/bloub-solid/dist/plush/assets/` |
+| Environment | Texture directory                                        |
+| ----------- | -------------------------------------------------------- |
+| Vanilla JS  | `node_modules/@meowsora/bloub/dist/plush/assets/`        |
+| React       | `node_modules/@meowsora/bloub-react/dist/plush/assets/`  |
+| Vue         | `node_modules/@meowsora/bloub-vue/dist/plush/assets/`    |
+| SolidJS     | `node_modules/@meowsora/bloub-solid/dist/plush/assets/`  |
+| Svelte      | `node_modules/@meowsora/bloub-svelte/dist/plush/assets/` |
 
 ```tsx
 import { PlushBot } from '@meowsora/bloub-react/plush'

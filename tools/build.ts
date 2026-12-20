@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { checkManifest, source } from './assets.ts'
 
@@ -35,6 +35,32 @@ execFileSync('tsc', ['-p', 'tsconfig.lib.json'], {
 
 for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
   copyFileSync(resolve(root, file), file)
+}
+
+if (name === 'svelte') {
+  const { compile } = await import('svelte/compiler')
+  mkdirSync(resolve(output, 'components'), {
+    recursive: true,
+  })
+
+  // Svelte tooling compiles the components in the consuming app. Node SSR needs plain ESM.
+  for (const [component, entry] of [
+    ['BloubBot', 'index'],
+    ['PlushBot', 'plush/index'],
+  ] as const) {
+    const filename = `components/${component}.svelte`
+    const input = resolve('src', filename)
+    const { js } = compile(readFileSync(input, 'utf8'), {
+      filename,
+      generate: 'server',
+    })
+
+    copyFileSync(input, resolve(output, filename))
+    writeFileSync(resolve(output, filename + '.js'), js.code)
+
+    const index = readFileSync(resolve(output, entry + '.js'), 'utf8')
+    writeFileSync(resolve(output, entry + '.server.js'), index.replace(filename, filename + '.js'))
+  }
 }
 
 if (name === 'vanilla') {

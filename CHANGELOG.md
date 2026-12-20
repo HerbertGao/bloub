@@ -21,6 +21,7 @@ If you copy WebP files for server rendering, update the source directory to `nod
 - Use `createAvatars()` to initialize elements marked with `data-bloub`. The package includes browser modules for sites without a bundler.
 - Added Vue 3.5 support through `@meowsora/bloub-vue` and `@meowsora/bloub-vue/plush`, including server rendering, playback controls and the `layer` slot.
 - Added SolidJS 2 components in `@meowsora/bloub-solid` and `@meowsora/bloub-solid/plush` with reactive props, server rendering and playback refs.
+- Added Svelte 5.63 support in `@meowsora/bloub-svelte` and `@meowsora/bloub-svelte/plush`, including server rendering and `bind:this` playback controls.
 - All adapters share the same animation engine and texture playback through a pnpm workspace.
 
 ## 2.0.1

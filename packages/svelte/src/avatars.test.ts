@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { flushSync, mount, unmount } from 'svelte'
+import { fromStore, writable } from 'svelte/store'
+import { afterEach, expect, it, vi } from 'vitest'
+import { BloubBot, BotEngine } from './index.js'
+import type { StateId } from './index.js'
+import { PlushBot } from './plush/index.js'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+it('updates a Svelte avatar and exposes playback controls through the instance', async () => {
+  const target = document.createElement('div')
+  const state = fromStore(writable<StateId>('idle'))
+  const detach = vi.spyOn(window, 'removeEventListener')
+  const onBlockChange = vi.fn()
+  const avatar = mount(BloubBot, {
+    target,
+    props: {
+      get state() {
+        return state.current
+      },
+      onBlockChange,
+      frozenAt: 0.5,
+      follow: true,
+      class: 'assistant',
+      size: 72,
+    },
+  })
+  flushSync()
+  const svg = target.querySelector('svg')!
+  expect(avatar.svg).toBe(svg)
+  expect(svg.getAttribute('class')).toBe('assistant')
+  expect(svg.getAttribute('width')).toBe('72')
+  const path = svg.querySelector('mask path')!
+  state.current = 'thinking'
+  flushSync()
+  expect(svg.querySelector('mask path')).toBe(path)
+  expect(path.getAttribute('d')).toBe(new BotEngine(100, 'thinking').sample(0.5).bodyPath)
+  avatar.seek(1)
+  expect(onBlockChange).toHaveBeenCalledWith(1)
+  avatar.renderAt(0.4)
+  await unmount(avatar)
+  expect(target.querySelector('svg')).toBeNull()
+  expect(detach).toHaveBeenCalledWith('pointermove', expect.any(Function))
+})
+
+it('preserves the texture on a reactive size change and cleans up when removed', async () => {
+  const target = document.createElement('div')
+  const size = fromStore(writable(48))
+  const plush = mount(PlushBot, {
+    target,
+    props: {
+      character: 'nexo',
+      assetBase: '/avatars/',
+      frozenAt: 0,
+      get size() {
+        return size.current
+      },
+    },
+  })
+  flushSync()
+  const svg = plush.svg
+  const image = svg.querySelector('image')!
+  expect(image.getAttribute('href')).toBe('/avatars/nexo-body.webp')
+  size.current = 96
+  flushSync()
+  expect(svg.getAttribute('width')).toBe('96')
+  expect(svg.querySelector('image')).toBe(image)
+  await unmount(plush)
+  expect(target.childElementCount).toBe(0)
+})

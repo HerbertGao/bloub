@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
-type Framework = 'vanilla' | 'react' | 'vue' | 'solid'
+type Framework = 'vanilla' | 'react' | 'vue' | 'solid' | 'svelte'
 
 type Tarball = {
   name: string
@@ -30,6 +30,7 @@ const peers: Record<Framework, string[]> = {
   react: ['react', 'react-dom'],
   vue: ['vue'],
   solid: ['solid-js', '@solidjs/web'],
+  svelte: ['svelte'],
 }
 
 const minimumReleaseAgeExclude = JSON.parse(
@@ -65,12 +66,23 @@ function pack(name: Framework | 'core' | 'plush'): Tarball {
     entries.push('dist/browser.js', 'dist/plush/browser.js')
   }
 
+  if (name === 'svelte') {
+    entries.push('dist/index.server.js', 'dist/plush/index.server.js')
+    for (const component of ['BloubBot', 'PlushBot']) {
+      const source = `dist/components/${component}.svelte`
+      entries.push(source, source + '.js')
+    }
+  }
+
   for (const file of [...metadata, ...entries]) {
     assert(paths.has(file), `Missing ${name}/${file}`)
   }
 
   for (const path of paths) {
-    assert(metadata.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path), `Unexpected ${path}`)
+    assert(
+      metadata.includes(path) || entries.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path),
+      `Unexpected ${path}`,
+    )
   }
 
   if (name !== 'core' && name !== 'plush') {
@@ -108,6 +120,10 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
 
   if (framework === 'solid') {
     tools.push('@solidjs/vite-plugin')
+  }
+
+  if (framework === 'svelte') {
+    tools.push('@sveltejs/vite-plugin-svelte', '@sveltejs/ts-content-mapper', 'svelte-check')
   }
 
   const manifest = {
@@ -283,6 +299,10 @@ try {
     await checkInstalledImages(installed)
     run(consumer, 'pnpm', 'exec', 'tsc', '--noEmit', 'false', '--outDir', 'compiled')
     run(consumer, 'pnpm', 'exec', 'tsc', '--module', 'Preserve')
+    if (framework === 'svelte') {
+      run(consumer, 'pnpm', 'exec', 'svelte-check', '--tsconfig', './tsconfig.svelte.json')
+    }
+
     run(consumer, 'node', 'compiled/runtime.js')
     checkBrowserBuild(consumer, 'flat')
     checkBrowserBuild(consumer, 'plush')

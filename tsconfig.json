@@ -14,6 +14,8 @@
       "@meowsora/bloub-react/plush": ["./packages/react/src/plush/index.ts"],
       "@meowsora/bloub-solid": ["./packages/solid/src/index.ts"],
       "@meowsora/bloub-solid/plush": ["./packages/solid/src/plush/index.ts"],
+      "@meowsora/bloub-svelte": ["./packages/svelte/src/index.ts"],
+      "@meowsora/bloub-svelte/plush": ["./packages/svelte/src/plush/index.ts"],
       "@meowsora/bloub-vue": ["./packages/vue/src/index.ts"],
       "@meowsora/bloub-vue/plush": ["./packages/vue/src/plush/index.ts"],
       "#textures": ["./packages/plush/src/assets.ts"]

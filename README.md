@@ -1,8 +1,8 @@
 # Bloub
 
-Bloub renders animated SVG avatars in vanilla JavaScript, React, Vue 3 and SolidJS 2. Change the animation state to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
+Bloub renders animated SVG avatars in vanilla JavaScript, React, Vue 3, SolidJS 2 and Svelte 5. Change the animation state to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
 
-[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [Changelog](https://github.com/meowsora/bloub/blob/main/CHANGELOG.md) · [Vanilla on npm](https://www.npmjs.com/package/@meowsora/bloub) · [React on npm](https://www.npmjs.com/package/@meowsora/bloub-react) · [Vue on npm](https://www.npmjs.com/package/@meowsora/bloub-vue)
+[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [Changelog](https://github.com/meowsora/bloub/blob/main/CHANGELOG.md) · [Vanilla on npm](https://www.npmjs.com/package/@meowsora/bloub) · [React on npm](https://www.npmjs.com/package/@meowsora/bloub-react) · [Vue on npm](https://www.npmjs.com/package/@meowsora/bloub-vue) · [SolidJS on npm](https://www.npmjs.com/package/@meowsora/bloub-solid) · [Svelte on npm](https://www.npmjs.com/package/@meowsora/bloub-svelte)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/meowsora/bloub/main/docs/avatars-dark.webp" />
@@ -13,12 +13,13 @@ Bloub renders animated SVG avatars in vanilla JavaScript, React, Vue 3 and Solid
 
 Choose one package. The vanilla package runs without a framework. Each framework adapter declares its own peer dependencies.
 
-| Environment      | Install                             | Flat entry              | Plush entry                   |
-| ---------------- | ----------------------------------- | ----------------------- | ----------------------------- |
-| Vanilla JS       | `npm install @meowsora/bloub`       | `@meowsora/bloub`       | `@meowsora/bloub/plush`       |
-| React `^19.3.1`  | `npm install @meowsora/bloub-react` | `@meowsora/bloub-react` | `@meowsora/bloub-react/plush` |
-| Vue `^3.5.0`     | `npm install @meowsora/bloub-vue`   | `@meowsora/bloub-vue`   | `@meowsora/bloub-vue/plush`   |
-| SolidJS `^2.0.0` | `npm install @meowsora/bloub-solid` | `@meowsora/bloub-solid` | `@meowsora/bloub-solid/plush` |
+| Environment      | Install                              | Flat entry               | Plush entry                    |
+| ---------------- | ------------------------------------ | ------------------------ | ------------------------------ |
+| Vanilla JS       | `npm install @meowsora/bloub`        | `@meowsora/bloub`        | `@meowsora/bloub/plush`        |
+| React `^19.3.1`  | `npm install @meowsora/bloub-react`  | `@meowsora/bloub-react`  | `@meowsora/bloub-react/plush`  |
+| Vue `^3.5.0`     | `npm install @meowsora/bloub-vue`    | `@meowsora/bloub-vue`    | `@meowsora/bloub-vue/plush`    |
+| SolidJS `^2.0.0` | `npm install @meowsora/bloub-solid`  | `@meowsora/bloub-solid`  | `@meowsora/bloub-solid/plush`  |
+| Svelte `^5.63.0` | `npm install @meowsora/bloub-svelte` | `@meowsora/bloub-svelte` | `@meowsora/bloub-svelte/plush` |
 
 Choose `BloubBot` for flat shapes or `PlushBot` for soft textures. Both render SVG and include TypeScript definitions. Importing only `BloubBot` keeps the plush code and images out of your bundle.
 
@@ -161,6 +162,23 @@ function Avatars() {
 }
 
 export { Avatars }
+```
+
+## Svelte
+
+Use Svelte 5 runes to update the animation. Both components accept `class` and a CSS string for `style`.
+
+```svelte
+<script lang="ts">
+  import { BloubBot } from '@meowsora/bloub-svelte'
+  import { PlushBot } from '@meowsora/bloub-svelte/plush'
+
+  let thinking = $state(false)
+</script>
+
+<button onclick={() => thinking = !thinking}>Toggle thinking</button>
+<BloubBot shape="ghost" size={96} state={thinking ? 'thinking' : 'idle'} follow />
+<PlushBot character="nexo" size={96} />
 ```
 
 ## Control motion
