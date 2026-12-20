@@ -20,44 +20,42 @@ function toDataUrl(blob: Blob): Promise<string> {
   })
 }
 
-// Cache the async tint once per asset, color and part. Failed requests can retry.
+async function renderTint(url: string, hex: string, part: TintPart) {
+  const image = await loadImage(url)
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(image, 0, 0)
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  tintPixels(pixels.data, hex, part)
+  ctx.putImageData(pixels, 0, 0)
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92))
+  return blob ? toDataUrl(blob) : canvas.toDataURL()
+}
+
 function tinted(url: string, hex: string, part: TintPart): Promise<string> {
-  const cacheKey = `${part} ${hex.toLowerCase()} ${url}`
-  let pending = cache.get(cacheKey)
+  const key = `${part} ${hex.toLowerCase()} ${url}`
+  const cached = cache.get(key)
 
-  if (!pending) {
-    pending = loadImage(url).then((img) => {
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-
-      const ctx = canvas.getContext('2d', {
-        willReadFrequently: true,
-      })!
-
-      ctx.drawImage(img, 0, 0)
-
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      tintPixels(data.data, hex, part)
-      ctx.putImageData(data, 0, 0)
-
-      return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.92)).then(
-        (blob) => (blob ? toDataUrl(blob) : canvas.toDataURL()),
-      )
-    })
-
-    pending.catch(() => {
-      if (cache.get(cacheKey) === pending) {
-        cache.delete(cacheKey)
-      }
-    })
-
-    if (cache.size >= MAX_TINTS) {
-      cache.delete(cache.keys().next().value!)
-    }
-
-    cache.set(cacheKey, pending)
+  if (cached) {
+    return cached
   }
+
+  if (cache.size >= MAX_TINTS) {
+    cache.delete(cache.keys().next().value!)
+  }
+
+  const pending = renderTint(url, hex, part)
+  cache.set(key, pending)
+  pending.catch(() => {
+    // An evicted request can fail after a replacement has started.
+    if (cache.get(key) === pending) {
+      cache.delete(key)
+    }
+  })
 
   return pending
 }

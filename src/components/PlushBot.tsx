@@ -116,7 +116,7 @@ function settled(body: BodySpec, transition: PlushTransition): Change {
   }
 }
 
-function useTint(part: TintPart, url: string, hex: string | null) {
+function useTint(url: string, hex: string | null, part: TintPart) {
   const [result, setResult] = useState<{
     url: string
     hex: string
@@ -132,11 +132,7 @@ function useTint(part: TintPart, url: string, hex: string | null) {
 
     const finish = (image: string | null) => {
       if (current) {
-        setResult({
-          url,
-          hex,
-          image,
-        })
+        setResult({ url, hex, image })
       }
     }
 
@@ -145,7 +141,7 @@ function useTint(part: TintPart, url: string, hex: string | null) {
     return () => {
       current = false
     }
-  }, [part, url, hex])
+  }, [url, hex, part])
 
   // Keep the last decoration available while it fades out.
   if (!hex) {
@@ -236,7 +232,7 @@ function PlushBot(props: PlushBotProps) {
   )
 
   const source = href(character?.body ?? shapeBody(shape))
-  const image = useTint('body', source, character ? null : ink)
+  const image = useTint(source, character ? null : ink, 'body')
   const url = character ? source : image
 
   const eyePads = character?.pads ?? genericPads
@@ -272,8 +268,8 @@ function PlushBot(props: PlushBotProps) {
   const body = change.switched ? change.after : change.before
   const [failed, setFailed] = useState<BodySpec>()
   const fallback = failed === change.after || (url === null && !change.after.url)
-  const dot = useTint('ball', body.href(BALL), !fallback && state === 'thinking' ? body.ink : null)
-  const notif = useTint('ball', body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null)
+  const dot = useTint(body.href(BALL), !fallback && state === 'thinking' ? body.ink : null, 'ball')
+  const notif = useTint(body.href(BALL), !fallback && state === 'notify' ? NOTIF_BLUE : null, 'ball')
 
   // Only a live warp needs CORS access to both bodies. The initial SVG and frozen
   // previews can display ordinary cross-origin images without reading their pixels.
