@@ -25,18 +25,14 @@ if (!new BotEngine().sample(0).bodyPath) {
 await renderAvatar(<BloubBot cycle={defaultCycle().blocks} frozenAt={1} />)
 await renderAvatar(<PlushBot shape="ghost" size={20} frozenAt={0} />)
 
-for (const character of PLUSH_CHARACTERS) {
-  await renderAvatar(<PlushBot character={character.id} frozenAt={1} />)
-  const html = await renderAvatar(
-    <PlushBot character={character.id} size={32} frozenAt={0} assetBase="/nested/images/" />,
-  )
+const base = '/nested/images/'
+for (const { id, body } of PLUSH_CHARACTERS) {
+  await renderAvatar(<PlushBot character={id} frozenAt={1} />)
+  const html = await renderAvatar(<PlushBot character={id} size={32} frozenAt={0} assetBase={base} />)
   const urls = Array.from(html.matchAll(/href="([^"]+\.webp)"/g), (match) => match[1])
 
-  if (
-    !urls.includes(`/nested/images/${character.body}`) ||
-    !urls.every((url) => url.startsWith('/nested/images/'))
-  ) {
-    throw new Error(`Incorrect hosted URLs for ${character.id}`)
+  if (!urls.includes(base + body) || urls.some((url) => !url.startsWith(base))) {
+    throw new Error(`Incorrect hosted URLs for ${id}`)
   }
 }
 

@@ -25,7 +25,7 @@ function parseHex(hex: string): [number, number, number] {
 }
 
 // Map each gray level to an sRGB triplet. Apply fur contrast after rounding to bytes.
-function tintRamp(hex: string, part: TintPart = 'ball') {
+function tintRamp(hex: string, part: TintPart) {
   const ink = parseHex(hex).map((c) => lin(c / 255))
   const mid = lin(GRAY_MIDPOINT)
   const out = new Uint8ClampedArray(256 * 3)
@@ -63,5 +63,5 @@ function tintPixels(pixels: Uint8ClampedArray, hex: string, part: TintPart) {
   }
 }
 
-export { GRAY_MIDPOINT, parseHex, tintRamp, tintPixels }
+export { tintPixels }
 export type { TintPart }

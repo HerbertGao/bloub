@@ -1,42 +1,33 @@
-// @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
+import { loadImage } from './image'
 import { tinted } from './tintImage'
 
-it('bounds the tint cache while sharing requests and allowing retries', async () => {
-  const requests: { onerror(): void }[] = []
-  vi.stubGlobal(
-    'Image',
-    class {
-      onerror!: () => void
+vi.mock('./image', () => ({ loadImage: vi.fn() }))
 
-      set src(_url: string) {
-        requests.push(this)
-      }
-    },
-  )
+it('shares up to 32 tints and retries only the failed request', async () => {
+  const failures: ((error: Error) => void)[] = []
+  vi.mocked(loadImage).mockImplementation(() => new Promise((_, reject) => failures.push(reject)))
 
-  try {
-    const url = 'body.webp'
-    const first = tinted(url, '#ABCDEF', 'body')
-    expect(tinted(url, '#abcdef', 'body')).toBe(first)
-    expect(requests).toHaveLength(1)
-    expect(tinted(url, '#abcdef', 'ball')).not.toBe(first)
+  const url = 'body.webp'
+  const first = tinted(url, '#ABCDEF', 'body')
+  expect(tinted(url, '#abcdef', 'body')).toBe(first)
+  expect(loadImage).toHaveBeenCalledOnce()
+  expect(tinted(url, '#abcdef', 'ball')).not.toBe(first)
 
-    for (let i = 0; i < 64; i++) {
-      tinted(url, '#' + i.toString(16).padStart(6, '0'), 'body')
-    }
-
-    const second = tinted(url, '#abcdef', 'body')
-    expect(second).not.toBe(first)
-
-    // An evicted promise can fail after a new request has started for the same tint.
-    requests[0]!.onerror()
-    await expect(first).rejects.toThrow('body.webp')
-    expect(tinted(url, '#abcdef', 'body')).toBe(second)
-    requests.at(-1)!.onerror()
-    await expect(second).rejects.toThrow('body.webp')
-    expect(tinted(url, '#abcdef', 'body')).not.toBe(second)
-  } finally {
-    vi.unstubAllGlobals()
+  for (let i = 0; i < 30; i++) {
+    tinted(url, '#' + i.toString(16).padStart(6, '0'), 'body')
   }
+
+  expect(tinted(url, '#abcdef', 'body')).toBe(first)
+  tinted(url, '#ffffff', 'body')
+  const second = tinted(url, '#abcdef', 'body')
+  expect(second).not.toBe(first)
+
+  failures[0]!(new Error('evicted'))
+  await expect(first).rejects.toThrow('evicted')
+  expect(tinted(url, '#abcdef', 'body')).toBe(second)
+
+  failures.at(-1)!(new Error('current'))
+  await expect(second).rejects.toThrow('current')
+  expect(tinted(url, '#abcdef', 'body')).not.toBe(second)
 })

@@ -104,6 +104,8 @@ function mountPlush(
     host,
     load,
     body: () => host.querySelector('image[width="316"]'),
+    eyeWidth: () => Number(host.querySelector('svg svg')!.getAttribute('width')),
+    eyeTransform: () => host.querySelector('g[transform*="matrix"]')?.getAttribute('transform'),
     running: () => pending !== undefined,
   }
 }
@@ -229,12 +231,12 @@ describe('responsive plush eyes', () => {
     async function preview(size: number, eyeScale?: number) {
       await bot.render({ shape: 'ghost', expression: 'attentive', size, eyeScale, frozenAt: 0 })
       expect(bot.running()).toBe(false)
-      return bot.host.querySelector('svg svg')!.getAttribute('width')
+      return bot.eyeWidth()
     }
 
     const large = await preview(96)
     const tiny = await preview(20)
-    expect(Number(tiny)).toBeGreaterThan(Number(large))
+    expect(tiny).toBeGreaterThan(large)
     expect(await preview(16)).toBe(tiny)
     expect(await preview(20, 1)).toBe(large)
     expect(await preview(20, 1.2)).toBe(large)
@@ -257,9 +259,9 @@ describe('responsive plush eyes', () => {
     await bot.advance()
     expect(bot.running()).toBe(false)
     expect(bot.body()?.getAttribute('href')).toContain('shape-triangle')
-    const width = bot.host.querySelector('svg svg')!.getAttribute('width')
+    const width = bot.eyeWidth()
     await bot.render({ ...props, size: 20, frozenAt: 0 })
-    expect(Number(width)).toBeCloseTo(Number(bot.host.querySelector('svg svg')!.getAttribute('width')), 2)
+    expect(width).toBeCloseTo(bot.eyeWidth(), 2)
   })
 })
 
@@ -533,13 +535,12 @@ describe('plush freeze recovery', () => {
   it('plays the failed shake on mount and keeps frozen previews still', async () => {
     const bot = mountPlush()
     const props = { character: 'nexo', state: 'failed' } as const
-    const eye = () => bot.host.querySelector('g[transform*="matrix"]')?.getAttribute('transform')
     await bot.render(props)
     await bot.advance(26)
-    const shaking = eye()
+    const shaking = bot.eyeTransform()
     expect(bot.running()).toBe(true)
     await bot.render({ ...props, frozenAt: 0.5 })
-    expect(eye()).not.toBe(shaking)
+    expect(bot.eyeTransform()).not.toBe(shaking)
     expect(bot.running()).toBe(false)
   })
 
@@ -549,13 +550,12 @@ describe('plush freeze recovery', () => {
     await bot.advance()
     await bot.render({ character: 'vita', state: 'thinking' })
     await bot.advance()
-    const eye = () => bot.host.querySelector('g[transform*="matrix"]')?.getAttribute('transform')
-    const settled = eye()
+    const settled = bot.eyeTransform()
     expect(settled).toBeTruthy()
     await bot.render({ character: 'vita', state: 'thinking', frozenAt: 1 })
     await bot.render({ character: 'vita', state: 'thinking' })
     await bot.advance(1)
-    expect(eye()).toBe(settled)
+    expect(bot.eyeTransform()).toBe(settled)
   })
 
   it('resumes with the face selected while frozen', async () => {

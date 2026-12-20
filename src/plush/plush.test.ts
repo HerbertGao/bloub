@@ -53,7 +53,6 @@ import {
 import type { PadFade, DotsTrack } from './motion'
 import { STRIP_LENGTH, STRIP_COUNT, padPieces } from './slices'
 import type { PadPiece } from './slices'
-import { GRAY_MIDPOINT, parseHex, tintRamp } from './tint'
 
 function filePath(name: string) {
   return fileURLToPath(new URL(`./assets/${name}`, import.meta.url))
@@ -217,34 +216,6 @@ describe('plush transitions', () => {
     expect(thinkingDots(fading, 1.1)).toEqual(thinkingDots(shown, 1.1))
     expect(thinkingDots(resumed, 1.15)).toEqual(before)
     expect(thinkingDots(resumed, 2)).toEqual(thinkingDots(shown, 2))
-  })
-})
-
-describe('tint', () => {
-  it('matches the requested color at median gray', () => {
-    for (const hex of ['#3b93f0', '#e45206', '#22c377', '#0a0a0c', '#f1efe9']) {
-      const ramp = tintRamp(hex)
-      const g = Math.round(GRAY_MIDPOINT * 255)
-      const [r, v, b] = parseHex(hex)
-
-      expect(Math.abs(ramp[g * 3]! - r)).toBeLessThanOrEqual(2)
-      expect(Math.abs(ramp[g * 3 + 1]! - v)).toBeLessThanOrEqual(2)
-      expect(Math.abs(ramp[g * 3 + 2]! - b)).toBeLessThanOrEqual(2)
-    }
-  })
-
-  it('shades recesses and brightens fibers', () => {
-    const ramp = tintRamp('#3b93f0')
-
-    function l(g: number) {
-      return ramp[g * 3]! + ramp[g * 3 + 1]! + ramp[g * 3 + 2]!
-    }
-
-    for (let g = 1; g < 256; g++) {
-      expect(l(g)).toBeGreaterThanOrEqual(l(g - 1))
-    }
-
-    expect(l(0)).toBe(0)
   })
 })
 

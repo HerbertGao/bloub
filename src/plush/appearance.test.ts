@@ -24,26 +24,23 @@ it('centers the neutral plush gaze without changing the shared expression', () =
 })
 
 it.each([
-  [20, 0.34],
-  [20.1, 0.22],
-  [32, 0.22],
-  [32.1, 0.15],
-  [70, 0.15],
-  [70.1, 0],
-])('adjusts narrow eyes at %s CSS pixels without scaling spacing', (size, gain) => {
+  [20, 1.34, 1.1122],
+  [20.1, 1.22, 1.0726],
+  [32, 1.22, 1.0726],
+  [32.1, 1.15, 1.0495],
+  [70, 1.15, 1.0495],
+  [70.1, 1, 1],
+])('adjusts only the narrow eye dimensions at %s CSS pixels', (size, width, height) => {
   const source = EXPRESSION_BY_ID.get('curious')!
   const face = plushExpression(null, 'curious', size)
-  expect(face.split).toBe(source.split)
-  expect(face.gaze).toBe(source.gaze)
+  const eyes = source.eyes.map((eye) => ({
+    ...eye,
+    w: expect.closeTo(eye.w * width, 6),
+    h: expect.closeTo(eye.h * height, 6),
+  }))
 
-  for (const side of [0, 1] as const) {
-    const before = source.eyes[side]
-    const after = face.eyes[side]
-    expect(after.w).toBeCloseTo(before.w * (1 + gain))
-    expect(after.h).toBeCloseTo(before.h * (1 + 0.33 * gain))
-    expect(after.tilt).toBe(before.tilt)
-    expect(after.open).toBe(before.open)
-  }
+  expect(face).toEqual({ ...source, eyes })
+  expect(face.gaze).toBe(source.gaze)
 })
 
 it('shares faces within a size range and skips wide or mixed-width expressions', () => {

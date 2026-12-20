@@ -9,7 +9,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,7 +20,8 @@ type Tarball = {
 }
 
 const root = resolve(import.meta.dirname, '..')
-const consumer = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
+const workspace = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
+const consumer = join(workspace, 'app')
 
 function run(command: string, ...args: string[]) {
   execFileSync(command, args, {
@@ -69,10 +69,6 @@ function installedVersion(name: string): string {
 }
 
 function install(filename: string) {
-  cpSync(join(root, 'tests'), consumer, {
-    recursive: true,
-  })
-
   const tools = ['@types/react', '@types/react-dom', 'typescript', 'vite']
 
   const manifest = {
@@ -90,30 +86,17 @@ function install(filename: string) {
   run('pnpm', 'install', '--ignore-scripts')
 }
 
-// Follow the installed ESM graph before loading any package entries. A helper
-// pulled in indirectly must meet the same constraints as its entry point.
-async function checkAppearanceModules(installed: string) {
-  const dist = pathToFileURL(join(installed, 'dist') + '/')
-  const hooks = registerHooks({
-    load(url, context, nextLoad) {
-      assert(url.startsWith(dist.href), `Appearance code loads an external dependency: ${url}`)
-      const source = readFileSync(new URL(url), 'utf8')
-      assert.doesNotMatch(
-        source,
-        /\b(document|window|Image|FileReader|OffscreenCanvas)\b|import\.meta|\.webp/,
-        url,
-      )
-
-      return nextLoad(url, context)
-    },
+// Check the installed JS and its imports without DOM types, React or declarations that mask the JS.
+function checkAppearanceModules(installed: string) {
+  const standalone = join(workspace, 'standalone')
+  cpSync(join(installed, 'dist'), standalone, {
+    recursive: true,
+    filter: (file) => !file.endsWith('.d.ts') && !file.endsWith('.webp'),
   })
 
-  try {
-    await import(new URL('plush/appearance.js', dist).href)
-    await import(new URL('plush/tint.js', dist).href)
-  } finally {
-    hooks.deregister()
-  }
+  const flags = ['--ignoreConfig', '--noEmit', '--checkJs', '--strict', 'false', '--lib', 'es2022']
+  const entries = ['appearance.js', 'tint.js'].map((file) => join(standalone, 'plush', file))
+  run('pnpm', 'exec', 'tsc', ...flags, '--noUncheckedSideEffectImports', ...entries)
 }
 
 async function checkInstalledImages(installed: string) {
@@ -154,6 +137,10 @@ function checkBrowserBuild(entry: 'flat' | 'plush') {
 }
 
 try {
+  cpSync(join(root, 'tests'), consumer, {
+    recursive: true,
+  })
+
   const packed = pack()
 
   install(packed.filename)
@@ -166,7 +153,7 @@ try {
     assert.deepEqual(readFileSync(join(installed, file)), readFileSync(join(root, file)), file)
   }
 
-  await checkAppearanceModules(installed)
+  checkAppearanceModules(installed)
   await checkInstalledImages(installed)
 
   const clients = packed.files
@@ -188,7 +175,7 @@ try {
 
   console.log(`Verified both package entries and ${images.length} WebP images.`)
 } finally {
-  rmSync(consumer, {
+  rmSync(workspace, {
     recursive: true,
     force: true,
   })

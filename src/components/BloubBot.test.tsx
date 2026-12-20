@@ -45,6 +45,13 @@ function manualClock() {
   }
 }
 
+function advanceSecond(timer: ReturnType<typeof manualClock>, start = 0) {
+  for (let frame = 1; frame <= 60; frame++) {
+    vi.advanceTimersByTime(1000 / 60)
+    timer.advance(start + Math.round((frame * 10000) / 60) / 10)
+  }
+}
+
 function mount() {
   const host = document.createElement('div')
   const root = createRoot(host)
@@ -113,30 +120,21 @@ describe('BloubBot React', () => {
     timer.advance(0)
     onElapsedChange.mockClear()
 
-    for (let i = 1; i <= 60; i++) {
-      vi.advanceTimersByTime(1000 / 60)
-      timer.advance(Math.round((i * 10000) / 60) / 10)
-    }
-
+    advanceSecond(timer)
     expect(onElapsedChange).toHaveBeenCalledTimes(fps)
   })
 
   it('switches active frame caps without retaining the previous cadence', () => {
     const onElapsedChange = vi.fn()
     const { timer, update } = player({ playing: true, fps: 60, onElapsedChange })
-    let ms = 0
 
-    for (const fps of [60, 30, 15, 0]) {
+    for (const [second, fps] of [60, 30, 15, 0].entries()) {
+      const start = second * 1000
       update({ playing: true, fps, onElapsedChange })
-      timer.advance(ms)
+      timer.advance(start)
       onElapsedChange.mockClear()
 
-      for (let i = 0; i < 60; i++) {
-        vi.advanceTimersByTime(1000 / 60)
-        ms += 1000 / 60
-        timer.advance(ms)
-      }
-
+      advanceSecond(timer, start)
       expect(onElapsedChange).toHaveBeenCalledTimes(fps || 60)
     }
   })
