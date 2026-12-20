@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+## 2.0.0
+
 ### License change for plush avatars
 
-New contributions to `@meowsora/bloub/plush` use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/main/LICENSE-PLUSH.md). The flat entry and shared engine remain under [MIT](https://github.com/meowsora/bloub/blob/main/LICENSE). Earlier MIT grants still cover releases through 1.0.0, including the original textures.
+The React API is unchanged. If you use `PlushBot`, review the [license scope](https://github.com/meowsora/bloub/blob/v2.0.0/LICENSE) before upgrading.
+
+New contributions to `@meowsora/bloub/plush` use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/v2.0.0/LICENSE-PLUSH.md). The flat entry and shared engine remain under MIT. Earlier MIT grants still cover releases through 1.0.0, including the original textures.
 
 ### Appearance
 

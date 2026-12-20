@@ -1,6 +1,6 @@
 {
   "name": "@meowsora/bloub",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Animated SVG avatars for React with flat and plush styles, customizable expressions, and pointer tracking.",
   "keywords": [
     "animation",
