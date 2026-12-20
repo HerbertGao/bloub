@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
+  existsSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -12,51 +13,58 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
+type Framework = 'react' | 'vue'
+
 type Tarball = {
+  name: string
+  version: string
   filename: string
   files: { path: string }[]
 }
 
 const root = resolve(import.meta.dirname, '..')
 const workspace = mkdtempSync(join(tmpdir(), 'bloub-consumer-'))
-const consumer = join(workspace, 'app')
 
-function run(command: string, ...args: string[]) {
+function run(consumer: string, command: string, ...args: string[]) {
   execFileSync(command, args, {
     cwd: consumer,
     stdio: 'inherit',
   })
 }
 
-function pack() {
-  // The consumer needs a real local tarball even during npm publish --dry-run.
-  const args = ['pack', '--json', '--no-dry-run', '--no-foreground-scripts', '--pack-destination', consumer]
-
-  const output = execFileSync('npm', args, {
-    cwd: root,
+function pack(name: Framework | 'core' | 'plush'): Tarball {
+  const output = execFileSync('pnpm', ['pack', '--json', '--pack-destination', workspace], {
+    cwd: join(root, 'packages', name),
     encoding: 'utf8',
   })
-
-  const [tarball] = Object.values<Tarball>(JSON.parse(output))
-
-  assert(tarball, 'npm pack returned no tarball')
-
+  const tarball: Tarball = JSON.parse(output)
   const paths = new Set(tarball.files.map((file) => file.path))
   const metadata = ['LICENSE', 'LICENSE-PLUSH.md', 'README.md', 'package.json']
-  const entries = ['dist/index.js', 'dist/index.d.ts', 'dist/plush/index.js', 'dist/plush/index.d.ts']
+  const entries = ['dist/index.js', 'dist/index.d.ts']
 
-  for (const name of [...metadata, ...entries]) {
-    assert(paths.has(name), `Missing ${name}`)
+  if (name === 'react' || name === 'vue') {
+    entries.push('dist/plush/index.js', 'dist/plush/index.d.ts')
+  }
+
+  for (const file of [...metadata, ...entries]) {
+    assert(paths.has(file), `Missing ${name}/${file}`)
   }
 
   for (const path of paths) {
     assert(metadata.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path), `Unexpected ${path}`)
   }
 
-  for (const image of images) {
-    assert(paths.has(`dist/plush/assets/${image}`), `Missing packaged ${image}`)
+  if (name === 'vue' || name === 'react') {
+    const dir = 'dist/plush/assets'
+
+    for (const image of images) {
+      assert(paths.has(`${dir}/${image}`), `Missing packaged ${image}`)
+    }
+  } else {
+    assert(!tarball.files.some((file) => file.path.endsWith('.webp')), 'Shared packages duplicate textures')
   }
 
   return tarball
@@ -68,35 +76,90 @@ function installedVersion(name: string): string {
   return JSON.parse(readFileSync(path, 'utf8')).version
 }
 
-function install(filename: string) {
-  const tools = ['@types/react', '@types/react-dom', 'typescript', 'vite']
+function install(consumer: string, framework: Framework, adapter: Tarball, shared: Tarball[]) {
+  const tools = ['typescript', 'vite', '@types/node']
+  const dependencies: Record<string, string> = {
+    [adapter.name]: `file:${adapter.filename}`,
+    [framework]: installedVersion(framework),
+  }
+
+  if (framework === 'react') {
+    tools.push('@types/react', '@types/react-dom')
+    dependencies['react-dom'] = installedVersion('react-dom')
+  }
 
   const manifest = {
     private: true,
+    packageManager: pkg.packageManager,
     type: 'module',
-    dependencies: {
-      '@meowsora/bloub': `file:./${filename}`,
-      react: installedVersion('react'),
-      'react-dom': installedVersion('react-dom'),
-    },
+    dependencies,
     devDependencies: Object.fromEntries(tools.map((name) => [name, installedVersion(name)])),
   }
+  const overrides = Object.fromEntries(shared.map((pkg) => [pkg.name, `file:${pkg.filename}`]))
 
   writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest))
-  run('pnpm', 'install', '--ignore-scripts')
+  writeFileSync(join(consumer, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }))
+  run(consumer, 'pnpm', 'install', '--ignore-scripts')
+
+  const other = framework === 'react' ? 'vue' : 'react'
+  const store = readdirSync(join(consumer, 'node_modules/.pnpm'))
+  assert(!store.some((name) => name.startsWith(other + '@')), `${framework} installed ${other}`)
 }
 
-// Check the installed JS and its imports without DOM types, React or declarations that mask the JS.
-function checkAppearanceModules(installed: string) {
-  const standalone = join(workspace, 'standalone')
-  cpSync(join(installed, 'dist'), standalone, {
-    recursive: true,
-    filter: (file) => !file.endsWith('.d.ts') && !file.endsWith('.webp'),
-  })
+function checkPackage(installed: string, tarball: Tarball) {
+  const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
+  const core = tarball.name === '@meowsora/bloub-core'
+  assert.equal(manifest.license, core ? 'MIT' : 'MIT AND PolyForm-Noncommercial-1.0.0')
+  assert.equal(manifest.version, pkg.version)
 
-  const flags = ['--ignoreConfig', '--noEmit', '--checkJs', '--strict', 'false', '--lib', 'es2022']
-  const entries = ['appearance.js', 'tint.js'].map((file) => join(standalone, 'plush', file))
-  run('pnpm', 'exec', 'tsc', ...flags, '--noUncheckedSideEffectImports', ...entries)
+  for (const version of Object.values(manifest.dependencies ?? {})) {
+    assert.equal(version, tarball.version, 'Workspace dependencies must resolve to the same release')
+  }
+
+  for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
+    assert.deepEqual(readFileSync(join(installed, file)), readFileSync(join(root, file)), file)
+  }
+
+  const clients = tarball.files
+    .map((file) => file.path)
+    .filter(
+      (path) =>
+        path.endsWith('.js') && /^['"]use client['"]/.test(readFileSync(join(installed, path), 'utf8')),
+    )
+    .sort()
+
+  assert.deepEqual(
+    clients,
+    tarball.name === '@meowsora/bloub'
+      ? ['dist/components/BloubBot.js', 'dist/components/PlushBot.js']
+      : [],
+  )
+}
+
+// Check the JavaScript graph without DOM types, framework peers or declaration files.
+function checkAppearanceModules(consumer: string, plush: string, core: string) {
+  const standalone = join(workspace, 'standalone')
+  const modules = join(standalone, 'node_modules/@meowsora/bloub-core')
+  const options = {
+    recursive: true,
+    filter: (file: string) => !file.endsWith('.d.ts') && !file.endsWith('.webp'),
+  }
+  cpSync(join(plush, 'dist'), standalone, options)
+  cpSync(join(core, 'dist'), join(modules, 'dist'), options)
+  cpSync(join(core, 'package.json'), join(modules, 'package.json'))
+  const flags = [
+    '--ignoreConfig',
+    '--noEmit',
+    '--checkJs',
+    '--module',
+    'NodeNext',
+    '--strict',
+    'false',
+    '--lib',
+    'es2022',
+  ]
+  const entries = ['appearance.js', 'tint.js'].map((file) => join(standalone, file))
+  run(consumer, 'pnpm', 'exec', 'tsc', ...flags, '--noUncheckedSideEffectImports', ...entries)
 }
 
 async function checkInstalledImages(installed: string) {
@@ -110,9 +173,10 @@ async function checkInstalledImages(installed: string) {
   }
 }
 
-function checkBrowserBuild(entry: 'flat' | 'plush') {
-  cpSync(join(consumer, `${entry}.tsx`), join(consumer, 'main.tsx'))
-  run('pnpm', 'exec', 'vite', 'build', '--logLevel', 'warn')
+function checkBrowserBuild(consumer: string, entry: 'flat' | 'plush') {
+  const ext = existsSync(join(consumer, 'flat.tsx')) ? 'tsx' : 'ts'
+  cpSync(join(consumer, `${entry}.${ext}`), join(consumer, 'main.tsx'))
+  run(consumer, 'pnpm', 'exec', 'vite', 'build', '--logLevel', 'warn')
 
   const folder = join(consumer, 'dist/assets')
   const files = readdirSync(folder)
@@ -137,43 +201,40 @@ function checkBrowserBuild(entry: 'flat' | 'plush') {
 }
 
 try {
-  cpSync(join(root, 'tests'), consumer, {
-    recursive: true,
-  })
+  const core = pack('core')
+  const plush = pack('plush')
 
-  const packed = pack()
+  for (const framework of ['react', 'vue'] as const) {
+    const adapter = pack(framework)
+    const consumer = join(workspace, framework)
 
-  install(packed.filename)
+    cpSync(join(root, 'tests', framework), consumer, {
+      recursive: true,
+    })
+    cpSync(join(root, 'tests/index.html'), join(consumer, 'index.html'))
+    install(consumer, framework, adapter, [core, plush])
 
-  const installed = realpathSync(join(consumer, 'node_modules/@meowsora/bloub'))
-  const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
-  assert.equal(manifest.license, 'MIT AND PolyForm-Noncommercial-1.0.0')
+    const installed = realpathSync(join(consumer, 'node_modules', adapter.name))
+    const shared = resolve(installed, '../..')
+    const corePath = realpathSync(join(shared, core.name))
+    const plushPath = realpathSync(join(shared, plush.name))
+    checkPackage(installed, adapter)
+    checkPackage(corePath, core)
+    checkPackage(plushPath, plush)
 
-  for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
-    assert.deepEqual(readFileSync(join(installed, file)), readFileSync(join(root, file)), file)
+    if (framework === 'react') {
+      checkAppearanceModules(consumer, plushPath, corePath)
+    }
+
+    await checkInstalledImages(installed)
+    run(consumer, 'pnpm', 'exec', 'tsc', '--noEmit', 'false', '--outDir', 'compiled')
+    run(consumer, 'pnpm', 'exec', 'tsc', '--module', 'Preserve')
+    run(consumer, 'node', 'compiled/runtime.js')
+    checkBrowserBuild(consumer, 'flat')
+    checkBrowserBuild(consumer, 'plush')
+
+    console.log(`Verified ${framework} entries and ${images.length} WebP images.`)
   }
-
-  checkAppearanceModules(installed)
-  await checkInstalledImages(installed)
-
-  const clients = packed.files
-    .map((file) => file.path)
-    .filter(
-      (path) =>
-        path.endsWith('.js') && /^['"]use client['"]/.test(readFileSync(join(installed, path), 'utf8')),
-    )
-    .sort()
-
-  assert.deepEqual(clients, ['dist/components/BloubBot.js', 'dist/components/PlushBot.js'])
-
-  run('pnpm', 'exec', 'tsc', '--noEmit', 'false', '--outDir', 'compiled')
-  run('pnpm', 'exec', 'tsc', '--module', 'Preserve')
-  run('node', 'compiled/runtime.js')
-
-  checkBrowserBuild('flat')
-  checkBrowserBuild('plush')
-
-  console.log(`Verified both package entries and ${images.length} WebP images.`)
 } finally {
   rmSync(workspace, {
     recursive: true,

@@ -1,0 +1,6 @@
+# @meowsora/bloub-plush
+
+Shared character data, texture loading, transitions and rendering for Bloub avatars.
+Use `@meowsora/bloub/plush` in React or `@meowsora/bloub-vue/plush` in Vue.
+
+Review [the component licenses](https://github.com/meowsora/bloub/blob/main/LICENSE) before using the plush artwork or code.

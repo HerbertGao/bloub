@@ -119,8 +119,10 @@ h1 {
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.reset {
+.framework {
   margin-left: auto;
+}
+.reset {
   padding: 0 13px;
 }
 .theme {
@@ -167,7 +169,11 @@ main {
   background-color: var(--plush);
   border-left: 1px solid var(--line);
 }
-.canvas > svg {
+.vue-preview {
+  display: contents;
+}
+.canvas > svg,
+.vue-preview > svg {
   max-width: 100%;
   height: auto;
 }
@@ -474,8 +480,14 @@ h2 span,
     width: 40px;
   }
   h1 {
-    font-size: 13px;
-    padding-left: 11px;
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .framework button {
+    padding-inline: 9px;
+  }
+  .reset svg {
+    display: none;
   }
   main {
     padding-block: 16px;
@@ -539,7 +551,7 @@ h2 span,
   .reset {
     padding-inline: 8px;
   }
-  .reset svg {
+  .brand svg {
     display: none;
   }
   .canvas h2 {

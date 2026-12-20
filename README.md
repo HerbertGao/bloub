@@ -1,8 +1,8 @@
 # Bloub
 
-Bloub is a React library for animated avatars in flat and plush styles. Change a prop to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
+Bloub renders animated SVG avatars in React and Vue 3. Change a prop to make an avatar wink, follow the pointer, or show a badge when a new message arrives.
 
-[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [Changelog](https://github.com/meowsora/bloub/blob/main/CHANGELOG.md) · [npm](https://www.npmjs.com/package/@meowsora/bloub)
+[Try the playground](https://bloub.meowsora.com/) · [Avatar reference](https://github.com/meowsora/bloub/blob/main/docs/avatars.md) · [Changelog](https://github.com/meowsora/bloub/blob/main/CHANGELOG.md) · [React on npm](https://www.npmjs.com/package/@meowsora/bloub) · [Vue on npm](https://www.npmjs.com/package/@meowsora/bloub-vue)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/meowsora/bloub/main/docs/avatars-dark.webp" />
@@ -11,13 +11,40 @@ Bloub is a React library for animated avatars in flat and plush styles. Change a
 
 ## Installation
 
-```sh
-npm install @meowsora/bloub
-```
+Install the package for your framework. Each package uses its host framework as a peer dependency.
+
+| Framework       | Install                           | Flat entry            | Plush entry                 |
+| --------------- | --------------------------------- | --------------------- | --------------------------- |
+| React `^19.3.1` | `npm install @meowsora/bloub`     | `@meowsora/bloub`     | `@meowsora/bloub/plush`     |
+| Vue `^3.5.0`    | `npm install @meowsora/bloub-vue` | `@meowsora/bloub-vue` | `@meowsora/bloub-vue/plush` |
 
 Choose `BloubBot` for flat shapes or `PlushBot` for soft textures. Both components render SVG and include TypeScript definitions. Importing only `BloubBot` keeps the plush code and images out of your bundle.
 
-## Animate a flat avatar
+## Vue
+
+Use a reactive prop to switch the animation. Both components forward `class` and `style` to the root SVG.
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { BloubBot } from '@meowsora/bloub-vue'
+import { PlushBot } from '@meowsora/bloub-vue/plush'
+
+const thinking = ref(false)
+</script>
+
+<template>
+  <button @click="thinking = !thinking">Toggle thinking</button>
+  <BloubBot shape="ghost" color="purple" :size="96" :state="thinking ? 'thinking' : 'idle'" follow />
+  <PlushBot character="nexo" :size="96" :state="thinking ? 'thinking' : 'idle'" />
+</template>
+```
+
+See [Vue playback and slots](https://github.com/meowsora/bloub/blob/main/docs/avatars.md#vue-playback-and-slots) for imperative controls, events and custom SVG. Review the [plush license terms](#license-and-credits) before using textured avatars.
+
+## React
+
+### Animate a flat avatar
 
 Use `state` to show when a chat assistant is thinking. This ghost follows the pointer while idle and turns into three pulsing dots while the assistant prepares a reply.
 
@@ -41,7 +68,7 @@ function AssistantAvatar({ isThinking }: { isThinking: boolean }) {
 export { AssistantAvatar }
 ```
 
-## Use a plush character
+### Use a plush character
 
 Choose a `character` or pair `shape` with `color` to tint a bundled WebP texture. In `thinking`, the dots float above the character. Check the [plush license terms](#license-and-credits) before use.
 
@@ -76,6 +103,6 @@ See the [contributing guide](https://github.com/meowsora/bloub/blob/main/CONTRIB
 
 ## License and credits
 
-The [MIT license](https://github.com/meowsora/bloub/blob/main/LICENSE) covers the flat entry and shared engine. New plush contributions use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/main/LICENSE-PLUSH.md). Earlier MIT grants remain in effect for releases through `@meowsora/bloub` 1.0.0, including the original textures.
+The [MIT license](https://github.com/meowsora/bloub/blob/main/LICENSE) covers the flat entry and shared engine. New plush contributions for both frameworks use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/main/LICENSE-PLUSH.md). Earlier MIT grants remain in effect for releases through `@meowsora/bloub` 1.0.0, including the original textures.
 
-This React port adapts Jérémy Perret’s [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) code, animation data, and plush artwork. Fur contrast, edge fading, and eye sizing follow the [MIT-licensed v0.7.1 update](https://github.com/NorbertBodziony/bloub/tree/220137d3522afa3e9b54c3c808b01c8c3f6b013a).
+Bloub adapts Jérémy Perret’s [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) code, animation data, and plush artwork. Fur contrast, edge fading, and eye sizing follow the [MIT-licensed v0.7.1 update](https://github.com/NorbertBodziony/bloub/tree/220137d3522afa3e9b54c3c808b01c8c3f6b013a).

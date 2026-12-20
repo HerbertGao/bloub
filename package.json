@@ -1,54 +1,26 @@
 {
-  "name": "@meowsora/bloub",
+  "name": "bloub-workspace",
   "version": "2.0.1",
-  "description": "Animated SVG avatars for React with flat and plush styles, customizable expressions, and pointer tracking.",
-  "keywords": [
-    "animation",
-    "avatar",
-    "morphing",
-    "plush",
-    "react",
-    "svg"
-  ],
-  "homepage": "https://bloub.meowsora.com/",
-  "bugs": {
-    "url": "https://github.com/meowsora/bloub/issues"
-  },
-  "license": "MIT AND PolyForm-Noncommercial-1.0.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/meowsora/bloub.git"
-  },
-  "files": [
-    "LICENSE-PLUSH.md",
-    "dist"
-  ],
+  "private": true,
   "type": "module",
-  "sideEffects": false,
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": "./dist/index.js",
-    "./plush": "./dist/plush/index.js"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "dev": "vite playground",
     "preview": "vite preview playground",
     "assets": "node tools/assets.ts --write",
     "check": "tsc",
-    "build": "node tools/build.ts",
+    "build": "pnpm -r run build",
     "build:playground": "vite build playground && node tools/assets.ts --check-playground",
     "test": "vitest run",
     "test:package": "node tools/test-package.ts",
     "lint": "oxlint .",
     "fmt": "oxfmt",
-    "verify": "pnpm fmt --check && pnpm lint && pnpm check && pnpm test && pnpm build:playground && pnpm test:package",
-    "prepack": "pnpm build",
-    "prepublishOnly": "pnpm verify"
+    "verify": "pnpm fmt --check && pnpm lint && pnpm build && pnpm check && pnpm test && pnpm build:playground && pnpm test:package"
   },
   "devDependencies": {
+    "@meowsora/bloub": "workspace:*",
+    "@meowsora/bloub-core": "workspace:*",
+    "@meowsora/bloub-plush": "workspace:*",
+    "@meowsora/bloub-vue": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -60,10 +32,8 @@
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
-  },
-  "peerDependencies": {
-    "react": "^19.3.1"
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48"
   },
   "packageManager": "pnpm@12.30.1"
 }

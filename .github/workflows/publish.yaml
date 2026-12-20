@@ -30,13 +30,19 @@ jobs:
       - uses: pnpm/setup@v3
         with:
           require-lockfile: true
-      - name: Publish package
+      - run: pnpm verify
+      - name: Publish workspace packages in dependency order
         run: |
+          tag=latest
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            npm publish --tag next
-          else
-            npm publish
+            tag=next
           fi
+
+          for package in core plush react vue; do
+            archive="$RUNNER_TEMP/bloub-$package.tgz"
+            pnpm --dir "packages/$package" pack --out "$archive"
+            npm publish "$archive" --tag "$tag" --access public
+          done
 
   release:
     needs: publish

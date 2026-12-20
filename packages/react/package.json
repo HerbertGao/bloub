@@ -1,0 +1,55 @@
+{
+  "name": "@meowsora/bloub",
+  "version": "2.0.1",
+  "description": "Animated SVG avatars for React with flat and plush styles, customizable expressions, and pointer tracking.",
+  "keywords": [
+    "animation",
+    "avatar",
+    "morphing",
+    "plush",
+    "react",
+    "svg"
+  ],
+  "homepage": "https://bloub.meowsora.com/",
+  "bugs": {
+    "url": "https://github.com/meowsora/bloub/issues"
+  },
+  "license": "MIT AND PolyForm-Noncommercial-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meowsora/bloub.git",
+    "directory": "packages/react"
+  },
+  "files": [
+    "dist",
+    "LICENSE-PLUSH.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "imports": {
+    "#textures": "./dist/plush/assets.js"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./plush": "./dist/plush/index.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../tools/build.ts",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@meowsora/bloub-core": "workspace:*",
+    "@meowsora/bloub-plush": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

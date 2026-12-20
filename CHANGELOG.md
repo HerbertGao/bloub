@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added Vue 3.5 support through `@meowsora/bloub-vue` and `@meowsora/bloub-vue/plush`, including server rendering, playback controls and the `layer` slot.
+- Moved shared animation and texture playback into pnpm workspace packages. React imports, props, ref controls and public asset paths are unchanged.
+- Added a React and Vue switch to the playground.
+
 ## 2.0.1
 
 Bloub now builds with TypeScript 7.1.2. The JavaScript, type declarations, and avatar textures are unchanged from 2.0.0.

@@ -1,21 +1,18 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "Preserve",
-    "moduleDetection": "force",
-    "jsx": "react-jsx",
-    "types": ["node", "vite/client"],
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "rewriteRelativeImportExtensions": true,
-    "noEmit": true,
-    "skipLibCheck": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "paths": {
+      "@meowsora/bloub-core": ["./packages/core/src/index.ts"],
+      "@meowsora/bloub-core/runtime": ["./packages/core/src/runtime/index.ts"],
+      "@meowsora/bloub-core/internal/*": ["./packages/core/src/core/*.ts"],
+      "@meowsora/bloub-plush": ["./packages/plush/src/index.ts"],
+      "@meowsora/bloub-plush/internal/*": ["./packages/plush/src/*.ts"],
+      "@meowsora/bloub": ["./packages/react/src/index.ts"],
+      "@meowsora/bloub/plush": ["./packages/react/src/plush/index.ts"],
+      "@meowsora/bloub-vue": ["./packages/vue/src/index.ts"],
+      "@meowsora/bloub-vue/plush": ["./packages/vue/src/plush/index.ts"],
+      "#textures": ["./packages/plush/src/assets.ts"]
+    }
   },
-  "include": ["src", "playground", "tools"]
+  "include": ["packages/*/src", "playground", "tools", "tests/*.test.ts", "vitest.config.ts"]
 }

@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES } from '../src'
-import type { ExpressionId, StateId } from '../src'
+import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES } from '@meowsora/bloub'
+import type { ExpressionId, StateId } from '@meowsora/bloub'
 import {
   DEFAULT_TRANSITION,
   PLUSH_CHARACTERS,
   PLUSH_STATES,
   PLUSH_TRANSITIONS,
   PlushBot,
-} from '../src/plush'
-import type { PlushCharacterId, PlushShapeId, PlushState, PlushTransition } from '../src/plush'
+} from '@meowsora/bloub/plush'
+import type { PlushCharacterId, PlushShapeId, PlushState, PlushTransition } from '@meowsora/bloub/plush'
+import { VueFlat, VuePlush } from './VuePreview.js'
 
 type Motion = StateId | PlushState
 
@@ -47,6 +48,7 @@ function Icon({ name }: { name: keyof typeof icons }) {
 
 function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const [vue, setVue] = useState(false)
   const [reset, setReset] = useState(0)
 
   return (
@@ -66,6 +68,14 @@ function App() {
             Bloub
           </div>
           <h1>Playground</h1>
+          <div className="tabs framework" role="group" aria-label="Preview framework">
+            <button aria-pressed={!vue} onClick={() => setVue(false)}>
+              React
+            </button>
+            <button aria-pressed={vue} onClick={() => setVue(true)}>
+              Vue
+            </button>
+          </div>
           <button className="reset" onClick={() => setReset(reset + 1)}>
             <Icon name="reset" />
             Reset
@@ -79,12 +89,14 @@ function App() {
           </button>
         </div>
       </header>
-      <Preview key={reset} dark={dark} />
+      <Preview key={reset} dark={dark} vue={vue} />
     </div>
   )
 }
 
-function Preview({ dark }: { dark: boolean }) {
+function Preview({ dark, vue }: { dark: boolean; vue: boolean }) {
+  const FlatPreview = vue ? VueFlat : BloubBot
+  const PlushPreview = vue ? VuePlush : PlushBot
   const [shape, setShape] = useState<PlushShapeId>('ghost')
   const [expression, setExpression] = useState<ExpressionId>('curious')
   const [color, setColor] = useState('#8b5cf6')
@@ -131,7 +143,7 @@ function Preview({ dark }: { dark: boolean }) {
         <div className="pair">
           <div className="canvas flat">
             <h2>Flat</h2>
-            <BloubBot
+            <FlatPreview
               key={`flat-${replay}-${still}`}
               {...appearance}
               {...common}
@@ -159,7 +171,7 @@ function Preview({ dark }: { dark: boolean }) {
               </select>
               <Icon name="arrow" />
             </label>
-            <PlushBot
+            <PlushPreview
               key={`plush-${replay}-${still}`}
               {...plushAppearance}
               {...common}
