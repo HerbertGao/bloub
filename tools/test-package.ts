@@ -11,30 +11,48 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { checkRendering } from './browser.ts'
+import type { Archive } from './publish.ts'
 import pkg from '../package.json' with { type: 'json' }
 import { checkBundledImages, images } from './assets.ts'
 
-type Framework = 'vanilla' | 'react' | 'vue' | 'solid' | 'svelte'
+type Framework = keyof typeof consumers
 
-type Tarball = {
-  name: string
-  version: string
-  filename: string
-  integrity: string
+interface Tarball extends Archive {
   files: { path: string }[]
+  manifest: {
+    license: string
+    dependencies?: Record<string, string>
+    peerDependencies?: Record<string, string>
+  }
 }
 
-const peers: Record<Framework, string[]> = {
-  vanilla: [],
-  react: ['react', 'react-dom'],
-  vue: ['vue'],
-  solid: ['solid-js', '@solidjs/web'],
-  svelte: ['svelte'],
+const consumers = {
+  vanilla: {
+    peers: [],
+    tools: [],
+  },
+  react: {
+    peers: ['react'],
+    tools: ['react-dom', '@types/react', '@types/react-dom'],
+  },
+  vue: {
+    peers: ['vue'],
+    tools: [],
+  },
+  solid: {
+    peers: ['solid-js', '@solidjs/web'],
+    tools: ['@solidjs/vite-plugin'],
+  },
+  svelte: {
+    peers: ['svelte'],
+    tools: ['@sveltejs/vite-plugin-svelte', '@sveltejs/ts-content-mapper', 'svelte-check'],
+  },
 }
 
 const minimumReleaseAgeExclude = JSON.parse(
@@ -78,48 +96,34 @@ function checkArchive(tarballs: Tarball[], name: Framework | 'core' | 'plush') {
   const id = name === 'vanilla' ? '@meowsora/bloub' : '@meowsora/bloub-' + name
   const tarball = tarballs.find((item) => item.name === id)
   assert(tarball, `Missing archive for ${id}`)
-  const paths = new Set(tarball.files.map((file) => file.path))
-  const metadata = ['LICENSE', 'LICENSE-PLUSH.md', 'README.md', 'package.json']
-  const entries = ['dist/index.js', 'dist/index.d.ts']
+  const { filename, manifest, files, version } = tarball
+  run(root, 'publint', filename, '--strict')
+  run(root, 'attw', '--profile', 'esm-only', filename)
 
-  if (name !== 'core' && name !== 'plush') {
-    entries.push('dist/plush/index.js', 'dist/plush/index.d.ts')
+  const adapter = name !== 'core' && name !== 'plush'
+  const deps = name === 'core' ? [] : ['@meowsora/bloub-core']
+  if (adapter) {
+    deps.push('@meowsora/bloub-plush')
   }
 
-  if (name === 'vanilla') {
-    entries.push('dist/browser.js', 'dist/plush/browser.js')
-  }
-
-  if (name === 'svelte') {
-    entries.push('dist/index.server.js', 'dist/plush/index.server.js')
-    for (const component of ['BloubBot', 'PlushBot']) {
-      const source = `dist/components/${component}.svelte`
-      entries.push(source, source + '.js')
-    }
-  }
-
-  for (const file of [...metadata, ...entries]) {
-    assert(paths.has(file), `Missing ${name}/${file}`)
-  }
-
-  for (const path of paths) {
-    assert(
-      metadata.includes(path) || entries.includes(path) || /^dist\/.*\.(js|d\.ts|webp)$/.test(path),
-      `Unexpected ${path}`,
-    )
-  }
-
-  if (name !== 'core' && name !== 'plush') {
-    const dir = 'dist/plush/assets'
-
-    for (const image of images) {
-      assert(paths.has(`${dir}/${image}`), `Missing packaged ${image}`)
-    }
-  } else {
-    assert(!tarball.files.some((file) => file.path.endsWith('.webp')), 'Shared packages duplicate textures')
-  }
-
+  assert.equal(version, pkg.version)
+  assert.equal(manifest.license, name === 'core' ? 'MIT' : 'MIT AND PolyForm-Noncommercial-1.0.0')
+  assert.deepEqual(manifest.dependencies ?? {}, Object.fromEntries(deps.map((dep) => [dep, version])))
+  assert.deepEqual(
+    new Set(Object.keys(manifest.peerDependencies ?? {})),
+    new Set(adapter ? consumers[name].peers : []),
+  )
+  const paths = files.map((file) => file.path)
+  assert(paths.includes('README.md'), `Missing README for ${id}`)
+  assert.deepEqual(
+    paths.filter((path) => path.endsWith('.webp')).sort(),
+    adapter ? images.map((image) => 'dist/plush/assets/' + image) : [],
+  )
   return tarball
+}
+
+function versions(names: string[]) {
+  return Object.fromEntries(names.map((name) => [name, installedVersion(name)]))
 }
 
 function installedVersion(name: string): string {
@@ -129,33 +133,16 @@ function installedVersion(name: string): string {
 }
 
 function install(consumer: string, framework: Framework, adapter: Tarball, shared: Tarball[]) {
-  const tools = ['typescript', 'vite', '@types/node']
-  const dependencies: Record<string, string> = {
-    [adapter.name]: `file:${adapter.filename}`,
-  }
-
-  for (const peer of peers[framework]) {
-    dependencies[peer] = installedVersion(peer)
-  }
-
-  if (framework === 'react') {
-    tools.push('@types/react', '@types/react-dom')
-  }
-
-  if (framework === 'solid') {
-    tools.push('@solidjs/vite-plugin')
-  }
-
-  if (framework === 'svelte') {
-    tools.push('@sveltejs/vite-plugin-svelte', '@sveltejs/ts-content-mapper', 'svelte-check')
-  }
-
+  const { peers, tools } = consumers[framework]
   const manifest = {
     private: true,
     packageManager: pkg.packageManager,
     type: 'module',
-    dependencies,
-    devDependencies: Object.fromEntries(tools.map((name) => [name, installedVersion(name)])),
+    dependencies: {
+      [adapter.name]: `file:${adapter.filename}`,
+      ...versions(peers),
+    },
+    devDependencies: versions(['typescript', 'vite', '@types/node', ...tools]),
   }
   const overrides = Object.fromEntries(shared.map((pkg) => [pkg.name, `file:${pkg.filename}`]))
 
@@ -165,30 +152,9 @@ function install(consumer: string, framework: Framework, adapter: Tarball, share
     JSON.stringify({ overrides, minimumReleaseAgeExclude }),
   )
   run(consumer, 'pnpm', 'install', '--ignore-scripts')
-
-  const store = readdirSync(join(consumer, 'node_modules/.pnpm'))
-
-  for (const peer of Object.values(peers).flat()) {
-    const expected = peers[framework].includes(peer)
-    const prefix = peer.replace('/', '+') + '@'
-    assert.equal(
-      store.some((name) => name.startsWith(prefix)),
-      expected,
-      `${framework} dependency on ${peer}`,
-    )
-  }
 }
 
 function checkPackage(installed: string, tarball: Tarball) {
-  const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
-  const core = tarball.name === '@meowsora/bloub-core'
-  assert.equal(manifest.license, core ? 'MIT' : 'MIT AND PolyForm-Noncommercial-1.0.0')
-  assert.equal(manifest.version, pkg.version)
-
-  for (const version of Object.values(manifest.dependencies ?? {})) {
-    assert.equal(version, tarball.version, 'Workspace dependencies must resolve to the same release')
-  }
-
   for (const file of ['LICENSE', 'LICENSE-PLUSH.md']) {
     assert.deepEqual(readFileSync(join(installed, file)), readFileSync(join(root, file)), file)
   }
@@ -207,32 +173,6 @@ function checkPackage(installed: string, tarball: Tarball) {
       ? ['dist/components/BloubBot.js', 'dist/components/PlushBot.js']
       : [],
   )
-}
-
-// Check the JavaScript graph without DOM types, framework peers or declaration files.
-function checkAppearanceModules(consumer: string, plush: string, core: string) {
-  const standalone = join(workspace, 'standalone')
-  const modules = join(standalone, 'node_modules/@meowsora/bloub-core')
-  const options = {
-    recursive: true,
-    filter: (file: string) => !file.endsWith('.d.ts') && !file.endsWith('.webp'),
-  }
-  cpSync(join(plush, 'dist'), standalone, options)
-  cpSync(join(core, 'dist'), join(modules, 'dist'), options)
-  cpSync(join(core, 'package.json'), join(modules, 'package.json'))
-  const flags = [
-    '--ignoreConfig',
-    '--noEmit',
-    '--checkJs',
-    '--module',
-    'NodeNext',
-    '--strict',
-    'false',
-    '--lib',
-    'es2022',
-  ]
-  const entries = ['appearance.js', 'tint.js'].map((file) => join(standalone, file))
-  run(consumer, 'pnpm', 'exec', 'tsc', ...flags, '--noUncheckedSideEffectImports', ...entries)
 }
 
 async function checkInstalledImages(installed: string) {
@@ -301,26 +241,24 @@ try {
   const plush = checkArchive(tarballs, 'plush')
   const verified = [core, plush]
 
-  for (const framework of Object.keys(peers) as Framework[]) {
+  for (const framework of Object.keys(consumers) as Framework[]) {
     const adapter = checkArchive(tarballs, framework)
     const consumer = join(workspace, framework)
 
-    cpSync(join(root, 'tests', framework), consumer, {
+    cpSync(join(root, 'tests/consumers', framework), consumer, {
       recursive: true,
     })
-    cpSync(join(root, 'tests/index.html'), join(consumer, 'index.html'))
+    cpSync(join(root, 'tests/consumers/index.html'), join(consumer, 'index.html'))
     install(consumer, framework, adapter, [core, plush])
 
     const installed = realpathSync(join(consumer, 'node_modules', adapter.name))
-    const shared = resolve(installed, '../..')
-    const corePath = realpathSync(join(shared, core.name))
-    const plushPath = realpathSync(join(shared, plush.name))
     checkPackage(installed, adapter)
-    checkPackage(corePath, core)
-    checkPackage(plushPath, plush)
 
     if (framework === 'vanilla') {
-      checkAppearanceModules(consumer, plushPath, corePath)
+      const require = createRequire(join(installed, 'package.json'))
+      for (const dependency of [core, plush]) {
+        checkPackage(resolve(require.resolve(dependency.name), '../..'), dependency)
+      }
       await checkBrowserEntries(installed)
     }
 

@@ -21,7 +21,7 @@ Open the URL printed by Vite. The React playground renders both styles side by s
 - `packages/plush/` contains the textures, presets and transitions. Run `pnpm assets` after changing the WebP files or `tools/assets.ts`.
 - `packages/vanilla/`, `packages/react/`, `packages/vue/`, `packages/solid/` and `packages/svelte/` implement the public APIs for each environment.
 - `playground/` contains the interactive React demo.
-- Component and engine tests live alongside the source. Run `pnpm build` to build the workspace in dependency order. The examples in `tests/vanilla/`, `tests/react/`, `tests/vue/`, `tests/solid/` and `tests/svelte/` exercise the packed adapters in isolated projects.
+- Component and engine tests live alongside the source. Run `pnpm build` to build the workspace in dependency order. The examples in `tests/consumers/` exercise the packed adapters in isolated projects.
 
 For public API changes, update the types, [README](./README.md), and [avatar reference](./docs/avatars.md) together. Add a focused regression test for a bug fix.
 

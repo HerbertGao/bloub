@@ -7,7 +7,7 @@
     "dev": "vite playground",
     "preview": "vite preview playground",
     "assets": "node tools/assets.ts --write",
-    "check": "tsc && svelte-check --tsconfig ./packages/svelte/tsconfig.json",
+    "check": "tsc && tsc -p tests/tsconfig.engine.json && svelte-check --tsconfig ./packages/svelte/tsconfig.json",
     "build": "pnpm -r run build",
     "build:playground": "vite build playground && node tools/assets.ts --check-playground",
     "test": "vitest run",
@@ -17,6 +17,7 @@
     "verify": "pnpm fmt --check && pnpm lint && pnpm check && pnpm test && pnpm test:package && pnpm build:playground"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.6",
     "@meowsora/bloub": "workspace:*",
     "@meowsora/bloub-core": "workspace:*",
     "@meowsora/bloub-plush": "workspace:*",
@@ -36,6 +37,7 @@
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "playwright-core": "1.66.1",
+    "publint": "0.3.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "^1.5.0",
