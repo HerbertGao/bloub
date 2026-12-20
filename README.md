@@ -43,7 +43,7 @@ export { AssistantAvatar }
 
 ## Use a plush character
 
-`PlushBot` uses bundled WebP textures. In the `thinking` state, the character stays visible and the dots appear above its head.
+See the [plush license terms](#license-and-credits) before using this entry. `PlushBot` uses bundled WebP textures. In the `thinking` state, the character stays visible and the dots appear above its head.
 
 Choose a preset with `character`, or combine `shape` and `color` to create your own. The second example recreates the orange triangle in the preview.
 
@@ -62,6 +62,8 @@ function PlushAvatars() {
 export { PlushAvatars }
 ```
 
+For a small custom avatar, pass its display width in CSS pixels as `size`. Narrow eyes widen automatically up to 70 px. Use `eyeScale={1}` to keep their original dimensions. See [small plush avatars](https://github.com/meowsora/bloub/blob/main/docs/avatars.md#small-plush-avatars) for examples.
+
 ## Control motion
 
 - Set `state` to select an animation. Both styles support `idle`, `thinking`, `wink`, `wide`, and `notify`.
@@ -78,4 +80,4 @@ See the [contributing guide](https://github.com/meowsora/bloub/blob/main/CONTRIB
 
 The flat entry and shared engine are MIT licensed. New contributions to the plush entry use [PolyForm Noncommercial 1.0.0](https://github.com/meowsora/bloub/blob/main/LICENSE-PLUSH.md). Earlier MIT grants through 1.0.0 remain in effect, including the original textures. See [license scope and notices](https://github.com/meowsora/bloub/blob/main/LICENSE).
 
-This project adapts the animation data, implementation, and plush artwork from [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f) by Jérémy Perret.
+This React port adapts the animation data, implementation, and plush artwork from Jérémy Perret’s [Bloub v0.7.0](https://github.com/NorbertBodziony/bloub/tree/4194610ee60664a7497c1055d2215e8f0f65b92f). The fur contrast, edge treatment, and eye sizing follow the [MIT-licensed v0.7.1 update](https://github.com/NorbertBodziony/bloub/tree/220137d3522afa3e9b54c3c808b01c8c3f6b013a).

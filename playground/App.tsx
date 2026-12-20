@@ -180,9 +180,9 @@ function Preview({ dark }: { dark: boolean }) {
             Size
             <input
               type="range"
-              min="24"
+              min="16"
               max="320"
-              step="4"
+              step="1"
               value={size}
               onChange={(e) => setSize(e.target.valueAsNumber)}
             />

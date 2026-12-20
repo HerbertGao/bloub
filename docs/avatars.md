@@ -45,12 +45,48 @@ On `PlushBot`, choose a `character` to use its artwork, color, and default face.
 | Prop         | Options                                                                                                                                         |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `character`  | `nexo`, `vita`, `cloe`, `malu`, `yoshi`, `fred`. Omit it to customize the body.                                                                 |
-| `eyeScale`   | Multiplier for eye size and spacing. The default is 1. Set it to 0 to hide the eyes.                                                            |
+| `eyeScale`   | Omit for automatic sizing. Set a multiplier for eye size and spacing, or use `0` to hide the eyes.                                              |
 | `transition` | Animation when changing the character, shape, or color. Choose `flip` (default), `pop`, `warp`, or `dissolve`. Use `cut` to skip the animation. |
 
 The current avatar stays visible until the new body and eye textures are ready. If a replacement fails to load, the current avatar stays in place. Only `warp` uses WebGL 2. If WebGL initialization fails, the avatar switches without animating.
 
 The plush entry exports `PLUSH_CHARACTERS` with each preset's details. `PLUSH_SHAPES`, `PLUSH_TRANSITIONS`, and `PLUSH_STATES` are arrays of IDs.
+
+### Small plush avatars
+
+To compare sizes in the playground, select **Match flat**, choose **Neutral**, then freeze the animation and move the size slider down to 16 px.
+
+For a tinted shape, set `size` to the width you display in CSS pixels. If a stylesheet scales the SVG, pass the final width to the component when possible. The sizing calculation uses the prop, so server and client can select the same face before layout.
+
+In `idle` and `thinking`, Bloub widens narrow eyes and adds a little height while keeping the original spacing. Both eyes must be narrow. Wide eyes, the six character presets, and custom `BotExpression` objects keep their proportions.
+
+| Display width         | Extra eye width |
+| --------------------- | --------------: |
+| Up to 20 px           |             34% |
+| Over 20 through 32 px |             22% |
+| Over 32 through 70 px |             15% |
+| Over 70 px or omitted |              0% |
+
+```tsx
+import { PlushBot } from '@meowsora/bloub/plush'
+
+function SmallAvatars() {
+  return (
+    <>
+      <PlushBot shape="ghost" color="purple" size={24} />
+      <PlushBot shape="ghost" color="purple" size={24} eyeScale={1} />
+    </>
+  )
+}
+
+export { SmallAvatars }
+```
+
+The first ghost uses automatic sizing. The second keeps the original eye dimensions. Any explicit `eyeScale` overrides automatic widening. For example, `eyeScale={1.2}` scales both eye size and spacing by 20%. Use `eyeScale={0}` to hide the eyes.
+
+The neutral face on a tinted body looks closer to the center at every size. Tinted fur has stronger contrast and a softer transparent fringe. Preset body textures, thinking dots, and notification balls keep their original colors.
+
+See the [component licenses](../LICENSE) for the MIT and PolyForm Noncommercial terms.
 
 ## Animation states
 
