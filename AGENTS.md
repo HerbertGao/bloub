@@ -21,6 +21,7 @@ Apply these rules to new and changed code, tests, templates and examples. Leave 
 
 - Start with imports, then types and interfaces, then implementation. Use `import type` for types.
 - Declare members locally. End with explicit `export { ... }` followed by `export type { ... }`.
+  Adapters may re-export a complete shared API with `export *` from a curated entry point.
   Use `export default name` only when tooling requires it.
 - Document public declarations with JSDoc. Include units, defaults and examples where useful.
   Use `//` for internal notes.

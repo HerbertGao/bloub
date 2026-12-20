@@ -5,18 +5,5 @@ import Plush from '../components/PlushBot.svelte'
 const PlushBot: PlushComponent = Plush
 
 export { PlushBot }
-export {
-  PLUSH_CHARACTERS,
-  PLUSH_SHAPES,
-  PLUSH_STATES,
-  DEFAULT_TRANSITION,
-  PLUSH_TRANSITIONS,
-} from '@meowsora/bloub-plush'
+export * from '@meowsora/bloub-plush/presets'
 export type { PlushBotProps } from '../props.js'
-export type {
-  PlushCharacter,
-  PlushCharacterId,
-  PlushShapeId,
-  PlushState,
-  PlushTransition,
-} from '@meowsora/bloub-plush'
