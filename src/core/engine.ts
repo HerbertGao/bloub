@@ -2,12 +2,18 @@ import { arcRender } from './decor.js'
 import type { ArcRender, DotRender } from './decor.js'
 import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression, blendFace } from './expressions.js'
 import type { BotExpression } from './expressions.js'
-import { eyeOffset, eyeVisibility, projectEyes } from './eyeFit.js'
+import { eyeOffset, eyeVisibility, projectEyes, sharpEyeScale } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
-import { blend, capsulePath, closedPath, radiusAtAngle, toPoints } from './contour.js'
+import { blend, capsulePath, closedPath, polyPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
-import { DEFAULT_SHAPE, SHAPE_BY_ID } from './shapes.js'
+import {
+  DEFAULT_SHAPE,
+  SHAPE_BY_ID,
+  polyBodyOutline,
+  sharpSilhouetteBlend,
+  shouldPolyBodyOutline,
+} from './shapes.js'
 import { rotationAt, STATE_BY_ID } from './states.js'
 import type { Pose, StateDef, StateId } from './states.js'
 
@@ -120,6 +126,34 @@ function morph<T>(value: T): Morph<T> {
 function progress(now: number, at: number) {
   return easings.easeOutQuint(clamp((now - at) / BotEngine.SHAPE_MORPH))
 }
+
+function radiiEqual(a: readonly number[], b: readonly number[], epsilon = 1e-5): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i]! - b[i]!) > epsilon) {
+      return false
+    }
+  }
+
+  return true
+}
+
+function stateSilhouetteSharpWeight(
+  silRadii: readonly number[],
+  baseBody: boolean,
+  morphShape: readonly number[],
+  shapeMorph: Parameters<typeof sharpSilhouetteBlend>[1],
+): number {
+  if (baseBody && morphShape !== CIRCLE) {
+    return sharpSilhouetteBlend(morphShape, shapeMorph)
+  }
+
+  return polyBodyOutline(silRadii) ? 1 : 0
+}
+
 
 // Keep source profiles and weights so interrupted morphs can reuse cached eye corrections.
 function retarget<T>(track: Morph<T>, to: T, now: number, visible: T) {
@@ -373,7 +407,13 @@ class BotEngine {
       return false
     }
 
-    if (now - this.shape.at < BotEngine.SHAPE_MORPH || now - this.expression.at < BotEngine.SHAPE_MORPH) {
+    const shapeElapsed = now - this.shape.at
+    const expressionElapsed = now - this.expression.at
+
+    if (
+      (shapeElapsed >= 0 && shapeElapsed < BotEngine.SHAPE_MORPH) ||
+      (expressionElapsed >= 0 && expressionElapsed < BotEngine.SHAPE_MORPH)
+    ) {
       return false
     }
 
@@ -531,7 +571,78 @@ class BotEngine {
     const silhouette: Silhouette = { ...sil, radii: sil.radii.slice() }
     let contour: string | undefined
 
-    const tracePath = () => (contour ??= closedPath(toPoints(silhouette, R, this.pts)))
+    const shapeElapsed = now - this.shape.at
+    const shapeMorphing = shapeElapsed >= 0 && shapeElapsed < BotEngine.SHAPE_MORPH
+    const shapeMorph = {
+      from: this.shape.from,
+      to: this.shape.to,
+      active: shapeMorphing,
+      t: shapeMorphing ? progress(now, this.shape.at) : 1,
+      sources: this.shape.sources,
+    }
+    let sharpBlend = sharpSilhouetteBlend(pose.sil.radii, shapeMorph)
+
+    const stateDef = STATE_BY_ID.get(this.cur)!
+    const stateSince = now - this.tCur
+
+    if (stateSince < stateDef.morph) {
+      const morphShape = this.shapeAtTime(now)
+      const morphExpr = this.exprAtTime(now)
+      const origin = this.origin(now, morphShape, morphExpr)
+
+      if (origin && this.prev) {
+        const stateT = easings.easeOutQuint(clamp(stateSince / stateDef.morph))
+        const endPose = this.posed(
+          stateDef,
+          Math.max(0, now - this.tCur + this.posePhase),
+          morphShape,
+          morphExpr,
+        )
+
+        if (!radiiEqual(origin.sil.radii, endPose.sil.radii)) {
+          const prevDef = STATE_BY_ID.get(this.prev)!
+          let fromSharp = stateSilhouetteSharpWeight(
+            origin.sil.radii,
+            prevDef.baseBody,
+            morphShape,
+            shapeMorph,
+          )
+
+          if (this.frozenStart !== null && origin === this.frozenStart) {
+            if (polyBodyOutline(origin.sil.radii)) {
+              fromSharp = Math.max(fromSharp, 1)
+            }
+
+            if (prevDef.baseBody && morphShape !== CIRCLE) {
+              fromSharp = Math.max(fromSharp, sharpSilhouetteBlend(morphShape, shapeMorph))
+            }
+          }
+
+          const toSharp = stateSilhouetteSharpWeight(
+            endPose.sil.radii,
+            stateDef.baseBody,
+            morphShape,
+            shapeMorph,
+          )
+          const stateSharp = lerp(fromSharp, toSharp, stateT)
+
+          sharpBlend = stateSharp
+        }
+      }
+    }
+
+    const tracePath = () => {
+      if (contour) {
+        return contour
+      }
+
+      const pts = toPoints(silhouette, R, this.pts)
+      const usePoly = shouldPolyBodyOutline(pose.sil.radii, shapeMorph)
+
+      contour = usePoly ? polyPath(pts) : closedPath(pts)
+
+      return contour
+    }
 
     function bodyRadius(x: number, y: number) {
       return radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - pose.sil.rot)
@@ -540,7 +651,8 @@ class BotEngine {
     const eyes: RenderedEye[] = []
 
     if (alive) {
-      const poses = projectEyes({ gaze, eyes: pose.eyes, split: pose.split }, pose.sil, R)
+      const face = { gaze, eyes: pose.eyes, split: pose.split }
+      const poses = projectEyes(face, pose.sil, R, sharpBlend)
 
       for (const i of EYE_SIDES) {
         const e = poses[i]
@@ -551,6 +663,9 @@ class BotEngine {
         }
 
         const cfg = pose.eyes[i]
+        const eyeScale = sharpEyeScale(face, pose.sil.radii, sharpBlend)
+        const ew = cfg.w * eyeScale
+        const eh = cfg.h * eyeScale
         const k = blinkScale(Math.min(lid, cfg.open))
 
         const x = e.x + (offX + offset.x) * R
@@ -561,9 +676,9 @@ class BotEngine {
         eyes.push({
           side: i,
           coefficients: [e.a, b, e.c, d, x, y],
-          d: capsulePath(cfg.w * R, cfg.h * R),
-          w: cfg.w * R,
-          h: cfg.h * R,
+          d: capsulePath(ew * R, eh * R),
+          w: ew * R,
+          h: eh * R,
           matrix: `matrix(${r4(e.a)},${r4(b)},${r4(e.c)},${r4(d)},${r2(x)},${r2(y)})`,
           open: k,
           rest: blinkScale(cfg.open),

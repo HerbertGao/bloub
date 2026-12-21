@@ -6,6 +6,15 @@ import {
   superellipseProfile,
   unionOfCirclesProfile,
 } from './contour.js'
+import { registerEyeFitPadding, setSharpEyePaddingLookup } from './eyeFit.js'
+import { lerp } from './math.js'
+import {
+  CLOVER_RADII,
+  FLOWER_RADII,
+  HEART_RADII,
+  SPARKLE_RADII,
+  STAR_RADII,
+} from './officialSilhouettes.js'
 
 /** Identifier of a built-in resting body outline. */
 type ShapeId =
@@ -23,6 +32,11 @@ type ShapeId =
   | 'ghost'
   | 'jellyfish'
   | 'octopus'
+  | 'sparkle'
+  | 'clover'
+  | 'heart'
+  | 'flower'
+  | 'star'
 
 /** Radial profile of a resting body shape. */
 interface BotShape {
@@ -149,6 +163,137 @@ const octopus = normalize(
 
 const capsule = profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0)
 
+function insetOfficial(radii: readonly number[], peak = 1.02, scale = 1): number[] {
+  return normalize([...radii], peak).map((r) => r * scale)
+}
+
+const sparkleRadii = insetOfficial(SPARKLE_RADII)
+const starRadii = insetOfficial(STAR_RADII)
+
+function radialProfileKey(radii: readonly number[]): string {
+  if (radii.length !== SPARKLE_RADII.length) {
+    return ''
+  }
+
+  return [0, 8, 16, 24, 32, 40, 48, 56].map((i) => radii[i]!.toFixed(5)).join('|')
+}
+
+const SPARKLE_PROFILE = radialProfileKey(sparkleRadii)
+const STAR_PROFILE = radialProfileKey(starRadii)
+
+/** Whether the body should trace sample points directly instead of a smoothing spline. */
+function polyBodyOutline(radii: readonly number[]): boolean {
+  const key = radialProfileKey(radii)
+
+  return key === SPARKLE_PROFILE || key === STAR_PROFILE
+}
+
+/** Keep polyline tracing during shape morphs that involve sparkle or star endpoints. */
+function shouldPolyBodyOutline(
+  radii: readonly number[],
+  morph?: {
+    from: readonly number[]
+    to: readonly number[]
+    active: boolean
+    sources?: ReadonlyMap<readonly number[], number>
+  },
+): boolean {
+  if (polyBodyOutline(radii)) {
+    return true
+  }
+
+  if (morph?.active) {
+    if (polyBodyOutline(morph.to)) {
+      return true
+    }
+
+    if (morph.sources) {
+      for (const [source] of morph.sources) {
+        if (polyBodyOutline(source)) {
+          return true
+        }
+      }
+    }
+
+    return polyBodyOutline(morph.from)
+  }
+
+  return false
+}
+
+/**
+ * Blend factor for sharp-silhouette eye fitting while radii interpolate between resting shapes.
+ * Returns `1` on sparkle/star, `0` on smooth bodies, and eases in/out during morphs.
+ */
+function sharpSilhouetteBlend(
+  radii: readonly number[],
+  morph?: {
+    from: readonly number[]
+    to: readonly number[]
+    active: boolean
+    t?: number
+    sources?: ReadonlyMap<readonly number[], number>
+  },
+): number {
+  if (polyBodyOutline(radii)) {
+    return 1
+  }
+
+  if (!morph?.active) {
+    return 0
+  }
+
+  const t = morph.t ?? 1
+  const toSharp = polyBodyOutline(morph.to) ? 1 : 0
+
+  if (morph.sources && morph.sources.size > 0) {
+    let sharp = 0
+
+    for (const [source, weight] of morph.sources) {
+      if (polyBodyOutline(source)) {
+        sharp += weight
+      }
+    }
+
+    return lerp(sharp, toSharp, t)
+  }
+
+  const fromSharp = polyBodyOutline(morph.from)
+
+  if (!fromSharp && toSharp === 0) {
+    return 0
+  }
+
+  if (fromSharp && toSharp === 1) {
+    return 1
+  }
+
+  if (toSharp === 1) {
+    return t
+  }
+
+  return 1 - t
+}
+
+const SHARP_EYE_PADDING = {
+  [SPARKLE_PROFILE]: { normal: 0.09, wide: 0.28 },
+  [STAR_PROFILE]: { normal: 0.11, wide: 0.32 },
+} as const
+
+function sharpEyePadding(radii: readonly number[], wide: boolean): number {
+  const tuning = SHARP_EYE_PADDING[radialProfileKey(radii) as keyof typeof SHARP_EYE_PADDING]
+
+  if (!tuning) {
+    return 0
+  }
+
+  return wide ? tuning.wide : tuning.normal
+}
+
+registerEyeFitPadding(sparkleRadii, 0.09, 0.28)
+registerEyeFitPadding(starRadii, 0.11, 0.32)
+setSharpEyePaddingLookup(sharpEyePadding)
+
 /** Built-in resting shapes with matching sample positions for smooth transitions. */
 const SHAPES: readonly BotShape[] = [
   {
@@ -207,6 +352,26 @@ const SHAPES: readonly BotShape[] = [
     id: 'octopus',
     radii: octopus,
   },
+  {
+    id: 'sparkle',
+    radii: sparkleRadii,
+  },
+  {
+    id: 'clover',
+    radii: insetOfficial(CLOVER_RADII),
+  },
+  {
+    id: 'heart',
+    radii: insetOfficial(HEART_RADII),
+  },
+  {
+    id: 'flower',
+    radii: insetOfficial(FLOWER_RADII),
+  },
+  {
+    id: 'star',
+    radii: starRadii,
+  },
 ]
 
 /** Look up a resting shape and its sampled radii by ID. */
@@ -245,5 +410,16 @@ function inkColor(value: string = DEFAULT_COLOR): string {
   )
 }
 
-export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, inkColor }
+export {
+  SHAPES,
+  SHAPE_BY_ID,
+  DEFAULT_SHAPE,
+  COLORS,
+  COLOR_BY_ID,
+  DEFAULT_COLOR,
+  inkColor,
+  polyBodyOutline,
+  shouldPolyBodyOutline,
+  sharpSilhouetteBlend,
+}
 export type { ShapeId, BotShape, ColorId, BotColor }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Five flat body shapes for Grok Looks silhouettes: `sparkle`, `clover`, `heart`, `flower`, and `star`.
+  Radial profiles are sampled from the unlimited-svg demo paths (MIT).
+
 ## 2.0.1
 
 Bloub now builds with TypeScript 7.1.2. The JavaScript, type declarations, and avatar textures are unchanged from 2.0.0.

@@ -1,13 +1,25 @@
 import type { BotExpression } from '../core/expressions.js'
-import { SHAPES } from '../core/shapes.js'
-import type { ShapeId } from '../core/shapes.js'
 import type { EyeCfg } from '../core/states.js'
 
 /** Identifier of a preset character with its own textures, colors and face. */
 type PlushCharacterId = 'nexo' | 'vita' | 'cloe' | 'malu' | 'yoshi' | 'fred'
 
-/** Body shape available for a custom plush avatar. */
-type PlushShapeId = ShapeId
+/** Body shape available for a custom plush avatar with a bundled texture. */
+type PlushShapeId =
+  | 'circle'
+  | 'pebble'
+  | 'squircle'
+  | 'capsule'
+  | 'triangle'
+  | 'hexagon'
+  | 'cloud'
+  | 'droplet'
+  | 'square'
+  | 'diamond'
+  | 'pentagon'
+  | 'ghost'
+  | 'jellyfish'
+  | 'octopus'
 
 /** Animation state accepted by `PlushBot`. */
 type PlushState = 'idle' | 'wink' | 'wide' | 'thinking' | 'notify' | 'asleep' | 'failed'
@@ -35,7 +47,7 @@ interface PlushCharacter {
   /** Preset name accepted by the `character` prop. */
   id: PlushCharacterId
   /** Outline used to position the eyes and morph the body. */
-  shape: ShapeId
+  shape: PlushShapeId
   /** Preset hex color used for matching details such as thinking dots. */
   ink: string
   /** WebP body filename relative to the asset directory. */
@@ -49,7 +61,22 @@ interface PlushCharacter {
 type PadMetrics = [number, number, number, number]
 
 /** Shape IDs available for custom, tinted plush bodies. */
-const PLUSH_SHAPES: readonly PlushShapeId[] = SHAPES.map(({ id }) => id)
+const PLUSH_SHAPES: readonly PlushShapeId[] = [
+  'circle',
+  'pebble',
+  'squircle',
+  'capsule',
+  'triangle',
+  'hexagon',
+  'cloud',
+  'droplet',
+  'square',
+  'diamond',
+  'pentagon',
+  'ghost',
+  'jellyfish',
+  'octopus',
+]
 
 /** Animation states supported by `PlushBot`. */
 const PLUSH_STATES: readonly PlushState[] = [
@@ -119,7 +146,7 @@ function pad(id: string, i: number, eye: EyeCfg, [w, h, dx, dy]: PadMetrics): Pl
 
 function createCharacter(
   id: PlushCharacterId,
-  shape: ShapeId,
+  shape: PlushShapeId,
   ink: string,
   split: number,
   eyes: [EyeCfg, EyeCfg],

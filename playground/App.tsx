@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { BloubBot, COLORS, EXPRESSIONS, POSES, SEQUENCE, SHAPES } from '../src'
-import type { ExpressionId, StateId } from '../src'
+import type { ExpressionId, ShapeId, StateId } from '../src'
 import {
   DEFAULT_TRANSITION,
   PLUSH_CHARACTERS,
+  PLUSH_SHAPES,
   PLUSH_STATES,
   PLUSH_TRANSITIONS,
   PlushBot,
@@ -85,7 +86,7 @@ function App() {
 }
 
 function Preview({ dark }: { dark: boolean }) {
-  const [shape, setShape] = useState<PlushShapeId>('ghost')
+  const [shape, setShape] = useState<ShapeId>('ghost')
   const [expression, setExpression] = useState<ExpressionId>('curious')
   const [color, setColor] = useState('#8b5cf6')
   const [character, setCharacter] = useState<PlushCharacterId | ''>('')
@@ -106,7 +107,8 @@ function Preview({ dark }: { dark: boolean }) {
     expression,
   }
 
-  const plushAppearance = character ? { character } : appearance
+  const plushShape = PLUSH_SHAPES.includes(shape as PlushShapeId) ? (shape as PlushShapeId) : 'circle'
+  const plushAppearance = character ? { character } : { ...appearance, shape: plushShape }
 
   const common = {
     size,

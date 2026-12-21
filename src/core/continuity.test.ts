@@ -84,6 +84,82 @@ describe('animation continuity', () => {
     expect(engine.sample(2)).toEqual(new BotEngine().sample(2))
   })
 
+  it('keeps sharp eye scale steady when a state change overlaps a shape morph', () => {
+    const circle = SHAPE_BY_ID.get('circle')!.radii
+    const sparkle = SHAPE_BY_ID.get('sparkle')!.radii
+    const star = SHAPE_BY_ID.get('star')!.radii
+    const t = 10
+
+    function eyeHypot(frame: ReturnType<BotEngine['sample']>) {
+      const eye = frame.eyes[0]
+
+      return eye ? Math.hypot(eye.w, eye.h) : 0
+    }
+
+    function stepPair(engine: BotEngine, before: number, after: number) {
+      const a = eyeHypot(engine.sample(before))
+      const b = eyeHypot(engine.sample(after))
+
+      expect(Math.abs(b - a)).toBeLessThan(1)
+    }
+
+    const hexOnSparkleMorph = new BotEngine(100, 'wide', circle)
+    hexOnSparkleMorph.setState('wide', 0)
+    hexOnSparkleMorph.setShape(sparkle, t)
+    hexOnSparkleMorph.setState('hexagon', t + 0.05)
+    stepPair(hexOnSparkleMorph, t + 0.049, t + 0.05)
+
+    const alertOnCircleMorph = new BotEngine(100, 'wide', sparkle)
+    alertOnCircleMorph.setState('wide', 0)
+    alertOnCircleMorph.setShape(circle, t)
+    alertOnCircleMorph.setState('alert', t + 0.1)
+    stepPair(alertOnCircleMorph, t + 0.099, t + 0.1)
+
+    const alertOnStarMorph = new BotEngine(100, 'wide', circle)
+    alertOnStarMorph.setState('wide', 0)
+    alertOnStarMorph.setShape(star, t)
+    alertOnStarMorph.setState('alert', t + 0.1)
+    stepPair(alertOnStarMorph, t + 0.099, t + 0.1)
+  })
+
+  it('eases sharp eye scale when leaving or entering wide on sparkle and star', () => {
+    const shapes = ['sparkle', 'star'] as const
+    const t = 5
+
+    function eyeSize(frame: ReturnType<BotEngine['sample']>) {
+      const eye = frame.eyes[0]
+
+      return eye ? Math.max(eye.w, eye.h) : 0
+    }
+
+    function maxStep(engine: BotEngine, from: number, to: number) {
+      let last = eyeSize(engine.sample(from))
+      let peak = 0
+
+      for (let ms = 1; ms <= (to - from) * 1000; ms++) {
+        const size = eyeSize(engine.sample(from + ms / 1000))
+        peak = Math.max(peak, Math.abs(size - last))
+        last = size
+      }
+
+      return peak
+    }
+
+    for (const id of shapes) {
+      const radii = SHAPE_BY_ID.get(id)!.radii
+
+      const leavingWide = new BotEngine(100, 'wide', radii)
+      leavingWide.setState('wide', 0)
+      leavingWide.setState('alert', t)
+      expect(maxStep(leavingWide, t, t + 0.05)).toBeLessThan(3)
+
+      const enteringWide = new BotEngine(100, 'hexagon', radii)
+      enteringWide.setState('hexagon', 0)
+      enteringWide.setState('wide', t)
+      expect(maxStep(enteringWide, t, t + 0.6)).toBeLessThan(3)
+    }
+  })
+
   it('keeps the same rotation branch on both sides of a half turn', () => {
     const entering = new BotEngine(100, 'play')
     entering.setState('orbit', 0)
