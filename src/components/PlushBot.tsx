@@ -223,7 +223,7 @@ function PlushBot(props: PlushBotProps) {
   const assetsReady = client || Boolean(assetBase)
   const frozen = props.frozenAt !== undefined
   const character = props.character ? PLUSH_CHARACTER_BY_ID.get(props.character) : undefined
-  const shape = character?.shape ?? props.shape ?? 'circle'
+  const shape: PlushShapeId = character ? character.shape : (props.shape ?? 'circle')
   const ink = character?.ink ?? inkColor(props.color).toLowerCase()
 
   const href = useCallback(

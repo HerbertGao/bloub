@@ -6,6 +6,13 @@ import {
   superellipseProfile,
   unionOfCirclesProfile,
 } from './contour.js'
+import {
+  CLOVER_RADII,
+  FLOWER_RADII,
+  HEART_RADII,
+  SPARKLE_RADII,
+  STAR_RADII,
+} from './officialSilhouettes.js'
 
 /** Identifier of a built-in resting body outline. */
 type ShapeId =
@@ -23,6 +30,11 @@ type ShapeId =
   | 'ghost'
   | 'jellyfish'
   | 'octopus'
+  | 'sparkle'
+  | 'clover'
+  | 'heart'
+  | 'flower'
+  | 'star'
 
 /** Radial profile of a resting body shape. */
 interface BotShape {
@@ -149,6 +161,15 @@ const octopus = normalize(
 
 const capsule = profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0)
 
+function insetOfficial(radii: readonly number[], peak = 1.02, scale = 1): number[] {
+  return normalize([...radii], peak).map((r) => r * scale)
+}
+
+// Radial stars cannot represent concave bays between points; lift shallow angles so eyes keep clearance.
+function liftRadialValleys(radii: readonly number[], floor = 0.58): number[] {
+  return radii.map((r) => Math.max(r, floor))
+}
+
 /** Built-in resting shapes with matching sample positions for smooth transitions. */
 const SHAPES: readonly BotShape[] = [
   {
@@ -206,6 +227,26 @@ const SHAPES: readonly BotShape[] = [
   {
     id: 'octopus',
     radii: octopus,
+  },
+  {
+    id: 'sparkle',
+    radii: insetOfficial(liftRadialValleys(SPARKLE_RADII), 1.02, 0.96),
+  },
+  {
+    id: 'clover',
+    radii: insetOfficial(CLOVER_RADII),
+  },
+  {
+    id: 'heart',
+    radii: insetOfficial(HEART_RADII),
+  },
+  {
+    id: 'flower',
+    radii: insetOfficial(FLOWER_RADII),
+  },
+  {
+    id: 'star',
+    radii: insetOfficial(liftRadialValleys(STAR_RADII, 0.75), 1.02, 0.88),
   },
 ]
 
