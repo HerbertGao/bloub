@@ -154,6 +154,24 @@ function stateSilhouetteSharpWeight(
   return polyBodyOutline(silRadii) ? 1 : 0
 }
 
+function observedSharpWeight(
+  silRadii: readonly number[],
+  morphShape: readonly number[],
+  shapeMorph: Parameters<typeof sharpSilhouetteBlend>[1],
+): number {
+  let weight = sharpSilhouetteBlend(silRadii, shapeMorph)
+
+  if (polyBodyOutline(silRadii)) {
+    weight = Math.max(weight, 1)
+  }
+
+  if (morphShape !== CIRCLE) {
+    weight = Math.max(weight, sharpSilhouetteBlend(morphShape, shapeMorph))
+  }
+
+  return weight
+}
+
 // Keep source profiles and weights so interrupted morphs can reuse cached eye corrections.
 function retarget<T>(track: Morph<T>, to: T, now: number, visible: T) {
   if (track.to === to) {
@@ -599,13 +617,7 @@ class BotEngine {
         )
 
         if (!radiiEqual(origin.sil.radii, endPose.sil.radii)) {
-          const prevDef = STATE_BY_ID.get(this.prev)!
-          const fromSharp = stateSilhouetteSharpWeight(
-            origin.sil.radii,
-            prevDef.baseBody,
-            morphShape,
-            shapeMorph,
-          )
+          const fromSharp = observedSharpWeight(origin.sil.radii, morphShape, shapeMorph)
           const toSharp = stateSilhouetteSharpWeight(
             endPose.sil.radii,
             stateDef.baseBody,
