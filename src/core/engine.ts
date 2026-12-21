@@ -127,6 +127,33 @@ function progress(now: number, at: number) {
   return easings.easeOutQuint(clamp((now - at) / BotEngine.SHAPE_MORPH))
 }
 
+function radiiEqual(a: readonly number[], b: readonly number[], epsilon = 1e-5): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i]! - b[i]!) > epsilon) {
+      return false
+    }
+  }
+
+  return true
+}
+
+function stateSilhouetteSharpWeight(
+  silRadii: readonly number[],
+  baseBody: boolean,
+  morphShape: readonly number[],
+  shapeMorph: Parameters<typeof sharpSilhouetteBlend>[1],
+): number {
+  if (baseBody && morphShape !== CIRCLE) {
+    return sharpSilhouetteBlend(morphShape, shapeMorph)
+  }
+
+  return polyBodyOutline(silRadii) ? 1 : 0
+}
+
 // Keep source profiles and weights so interrupted morphs can reuse cached eye corrections.
 function retarget<T>(track: Morph<T>, to: T, now: number, visible: T) {
   if (track.to === to) {
@@ -562,7 +589,7 @@ class BotEngine {
       const morphExpr = this.exprAtTime(now)
       const origin = this.origin(now, morphShape, morphExpr)
 
-      if (origin) {
+      if (origin && this.prev) {
         const stateT = easings.easeOutQuint(clamp(stateSince / stateDef.morph))
         const endPose = this.posed(
           stateDef,
@@ -570,14 +597,25 @@ class BotEngine {
           morphShape,
           morphExpr,
         )
-        const fromSharp = Math.max(
-          sharpSilhouetteBlend(origin.sil.radii, shapeMorph),
-          polyBodyOutline(origin.sil.radii) ? 1 : 0,
-        )
-        const toSharp = polyBodyOutline(endPose.sil.radii) ? 1 : 0
-        const stateSharp = lerp(fromSharp, toSharp, stateT)
 
-        sharpBlend = Math.min(sharpBlend, stateSharp)
+        if (!radiiEqual(origin.sil.radii, endPose.sil.radii)) {
+          const prevDef = STATE_BY_ID.get(this.prev)!
+          const fromSharp = stateSilhouetteSharpWeight(
+            origin.sil.radii,
+            prevDef.baseBody,
+            morphShape,
+            shapeMorph,
+          )
+          const toSharp = stateSilhouetteSharpWeight(
+            endPose.sil.radii,
+            stateDef.baseBody,
+            morphShape,
+            shapeMorph,
+          )
+          const stateSharp = lerp(fromSharp, toSharp, stateT)
+
+          sharpBlend = Math.min(sharpBlend, stateSharp)
+        }
       }
     }
 
