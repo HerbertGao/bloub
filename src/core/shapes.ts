@@ -203,6 +203,42 @@ function shouldPolyBodyOutline(
   return false
 }
 
+/**
+ * Blend factor for sharp-silhouette eye fitting while radii interpolate between resting shapes.
+ * Returns `1` on sparkle/star, `0` on smooth bodies, and eases in/out during morphs.
+ */
+function sharpSilhouetteBlend(
+  radii: readonly number[],
+  morph?: { from: readonly number[]; to: readonly number[]; active: boolean; t?: number },
+): number {
+  if (polyBodyOutline(radii)) {
+    return 1
+  }
+
+  if (!morph?.active) {
+    return 0
+  }
+
+  const fromSharp = polyBodyOutline(morph.from)
+  const toSharp = polyBodyOutline(morph.to)
+
+  if (!fromSharp && !toSharp) {
+    return 0
+  }
+
+  const t = morph.t ?? 1
+
+  if (fromSharp && toSharp) {
+    return 1
+  }
+
+  if (toSharp) {
+    return t
+  }
+
+  return 1 - t
+}
+
 const SHARP_EYE_PADDING = {
   [SPARKLE_PROFILE]: { normal: 0.09, wide: 0.28 },
   [STAR_PROFILE]: { normal: 0.11, wide: 0.32 },
@@ -348,5 +384,6 @@ export {
   inkColor,
   polyBodyOutline,
   shouldPolyBodyOutline,
+  sharpSilhouetteBlend,
 }
 export type { ShapeId, BotShape, ColorId, BotColor }

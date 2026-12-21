@@ -19,22 +19,38 @@ function eyeVisibility(depth: number) {
   return clamp((depth - 0.02) / 0.1)
 }
 
-function sharpEyeScale(face: FaceGeometry, radii: readonly number[]): number {
-  if (sharpPaddingByProfile(radii, false) <= 0) {
+function sharpBlendWeight(radii: readonly number[], sharpBlend?: number): number {
+  if (sharpBlend !== undefined) {
+    return sharpBlend
+  }
+
+  return sharpPaddingByProfile(radii, false) > 0 ? 1 : 0
+}
+
+function tallEyeShrink(tall: number): number {
+  const shrunk = clamp(0.365 / tall, 0.79, 0.92)
+  const ramp = clamp((tall - 0.48) / 0.4, 0, 1)
+  const eased = ramp * ramp * (3 - 2 * ramp)
+
+  return lerp(1, shrunk, eased)
+}
+
+function sharpEyeScale(face: FaceGeometry, radii: readonly number[], sharpBlend?: number): number {
+  const blend = sharpBlendWeight(radii, sharpBlend)
+
+  if (blend <= 0) {
     return 1
   }
 
   const tall = Math.max(face.eyes[0]!.h, face.eyes[1]!.h)
+  const shrunk = tallEyeShrink(tall)
 
-  if (tall <= 0.55) {
-    return 1
-  }
-
-  return clamp(0.365 / tall, 0.79, 0.92)
+  return lerp(1, shrunk, blend)
 }
 
 // Project the eye centers and local axes together for fitting and rendering.
-function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
+function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number, sharpBlend?: number) {
+  const blend = sharpBlendWeight(sil.radii, sharpBlend)
   const poses = eyePoses(face.gaze, scale, face.split)
   const step = TAU / sil.radii.length
   let span = 0
@@ -54,8 +70,8 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
     const at = radiusAtAngle(sil.radii, angle)
     const smooth =
       (radiusAtAngle(sil.radii, angle - step) + 2 * at + radiusAtAngle(sil.radii, angle + step)) / 4
-    const sharp = sharpPaddingByProfile(sil.radii, false) > 0
-    const fit = sharp ? Math.min(at, smooth) : smooth
+    const tight = Math.min(at, smooth)
+    const fit = lerp(smooth, tight, blend)
     e.x *= fit
     e.y *= fit
 
@@ -72,7 +88,7 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
   left.x -= halfGap
   right.x += halfGap
 
-  const anchor = sharpEyeScale(face, sil.radii)
+  const anchor = sharpEyeScale(face, sil.radii, blend)
 
   if (anchor !== 1) {
     left.x *= anchor
@@ -268,6 +284,7 @@ function extraPadding(radii: readonly number[], wide: boolean): number {
 
 const offsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
 const pointedOffsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Map<string, Point>>>()
+const POINTED_LOOK_CACHE_LIMIT = 64
 const presets = new Map(
   [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
 )
@@ -403,6 +420,14 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
         shapeWide,
       )
       cache.set(key, hit)
+
+      if (cache.size > POINTED_LOOK_CACHE_LIMIT) {
+        const stale = cache.keys().next().value
+
+        if (stale !== undefined) {
+          cache.delete(stale)
+        }
+      }
     }
 
     return hit

@@ -7,7 +7,7 @@ import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
 import { blend, capsulePath, closedPath, polyPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
-import { DEFAULT_SHAPE, SHAPE_BY_ID, shouldPolyBodyOutline } from './shapes.js'
+import { DEFAULT_SHAPE, SHAPE_BY_ID, sharpSilhouetteBlend, shouldPolyBodyOutline } from './shapes.js'
 import { rotationAt, STATE_BY_ID } from './states.js'
 import type { Pose, StateDef, StateId } from './states.js'
 
@@ -373,7 +373,13 @@ class BotEngine {
       return false
     }
 
-    if (now - this.shape.at < BotEngine.SHAPE_MORPH || now - this.expression.at < BotEngine.SHAPE_MORPH) {
+    const shapeElapsed = now - this.shape.at
+    const expressionElapsed = now - this.expression.at
+
+    if (
+      (shapeElapsed >= 0 && shapeElapsed < BotEngine.SHAPE_MORPH) ||
+      (expressionElapsed >= 0 && expressionElapsed < BotEngine.SHAPE_MORPH)
+    ) {
       return false
     }
 
@@ -531,19 +537,23 @@ class BotEngine {
     const silhouette: Silhouette = { ...sil, radii: sil.radii.slice() }
     let contour: string | undefined
 
+    const shapeElapsed = now - this.shape.at
+    const shapeMorphing = shapeElapsed >= 0 && shapeElapsed < BotEngine.SHAPE_MORPH
+    const shapeMorph = {
+      from: this.shape.from,
+      to: this.shape.to,
+      active: shapeMorphing,
+      t: shapeMorphing ? progress(now, this.shape.at) : 1,
+    }
+    const sharpBlend = sharpSilhouetteBlend(pose.sil.radii, shapeMorph)
+
     const tracePath = () => {
       if (contour) {
         return contour
       }
 
       const pts = toPoints(silhouette, R, this.pts)
-
-      const shapeMorphing = now - this.shape.at < BotEngine.SHAPE_MORPH
-      const usePoly = shouldPolyBodyOutline(pose.sil.radii, {
-        from: this.shape.from,
-        to: this.shape.to,
-        active: shapeMorphing,
-      })
+      const usePoly = shouldPolyBodyOutline(pose.sil.radii, shapeMorph)
 
       contour = usePoly ? polyPath(pts) : closedPath(pts)
 
@@ -557,7 +567,8 @@ class BotEngine {
     const eyes: RenderedEye[] = []
 
     if (alive) {
-      const poses = projectEyes({ gaze, eyes: pose.eyes, split: pose.split }, pose.sil, R)
+      const face = { gaze, eyes: pose.eyes, split: pose.split }
+      const poses = projectEyes(face, pose.sil, R, sharpBlend)
 
       for (const i of EYE_SIDES) {
         const e = poses[i]
@@ -568,7 +579,7 @@ class BotEngine {
         }
 
         const cfg = pose.eyes[i]
-        const eyeScale = sharpEyeScale({ gaze, eyes: pose.eyes, split: pose.split }, pose.sil.radii)
+        const eyeScale = sharpEyeScale(face, pose.sil.radii, sharpBlend)
         const ew = cfg.w * eyeScale
         const eh = cfg.h * eyeScale
         const k = blinkScale(Math.min(lid, cfg.open))
