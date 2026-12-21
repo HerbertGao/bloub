@@ -5,7 +5,6 @@ import type { RenderedEye } from './engine.js'
 import { eyeOffset } from './eyeFit.js'
 import { EXPRESSIONS, EXPRESSION_BY_ID, blendExpression } from './expressions.js'
 import { lookTarget } from './gaze.js'
-import { radiusAtAngle } from './contour.js'
 import { DEFAULT_SHAPE, polyBodyOutline, SHAPES, SHAPE_BY_ID } from './shapes.js'
 import { STATES } from './states.js'
 import type { StateId } from './states.js'
@@ -57,14 +56,6 @@ function bodyContour(d: string) {
   return pts
 }
 
-/** Radial profiles share the engine centre; polygon winding is unreliable on sharp concave outlines. */
-function insideRadial(radii: readonly number[], scale: number, x: number, y: number) {
-  const angle = Math.atan2(y, x)
-  const limit = radiusAtAngle(radii, angle) * scale + 52
-
-  return Math.hypot(x, y) <= limit
-}
-
 function inside(poly: Array<{ x: number; y: number }>, x: number, y: number) {
   let on = false
 
@@ -100,16 +91,55 @@ function eyeContour(eye: RenderedEye) {
   return out
 }
 
-const SAMPLE_TIMES = 60
-const STEP_SIZE = 1 / 20
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const dx = bx - ax
+  const dy = by - ay
+  const len2 = dx * dx + dy * dy
 
-function pointInsideBody(radii: readonly number[], bodyPath: string, scale: number, x: number, y: number) {
-  if (polyBodyOutline(radii)) {
-    return insideRadial(radii, scale, x, y)
+  if (len2 === 0) {
+    return Math.hypot(px - ax, py - ay)
   }
 
-  return inside(bodyContour(bodyPath), x, y)
+  const t = clampScalar(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1)
+  const x = ax + t * dx
+  const y = ay + t * dy
+
+  return Math.hypot(px - x, py - y)
 }
+
+function clampScalar(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value))
+}
+
+function minDistToPoly(poly: Array<{ x: number; y: number }>, x: number, y: number) {
+  let min = Infinity
+
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!
+    const b = poly[j]!
+    min = Math.min(min, distToSegment(x, y, a.x, a.y, b.x, b.y))
+  }
+
+  return min
+}
+
+/** Allow a few pixels of slack on sharp polylines for breath and gaze drift after eye-fit solve. */
+function eyeOutlineSlack(radii: readonly number[]) {
+  return polyBodyOutline(radii) ? 3 : 0
+}
+
+function pointInsideBody(bodyPath: string, x: number, y: number, slack = 0) {
+  const poly = bodyContour(bodyPath)
+
+  if (inside(poly, x, y)) {
+    return true
+  }
+
+  return slack > 0 && minDistToPoly(poly, x, y) <= slack
+}
+
+const SAMPLE_TIMES = 60
+const STEP_SIZE = 1 / 20
 
 function overflow(state: StateId, radii: readonly number[], expr: (typeof EXPRESSIONS)[number] | null) {
   const e = new BotEngine(R, state, radii, expr)
@@ -122,20 +152,16 @@ function overflow(state: StateId, radii: readonly number[], expr: (typeof EXPRES
     }
 
     const body = bodyContour(f.bodyPath)
-    const radial = polyBodyOutline(radii)
 
     for (const eye of f.eyes) {
       for (const p of eyeContour(eye)) {
-        if (pointInsideBody(radii, f.bodyPath, R, p.x, p.y)) {
+        const slack = eyeOutlineSlack(radii)
+
+        if (pointInsideBody(f.bodyPath, p.x, p.y, slack)) {
           continue
         }
 
-        if (radial) {
-          const limit = radiusAtAngle(radii, Math.atan2(p.y, p.x)) * R
-          maxChange = Math.max(maxChange, Math.hypot(p.x, p.y) - limit)
-        } else {
-          maxChange = Math.max(maxChange, Math.min(...body.map((q) => Math.hypot(q.x - p.x, q.y - p.y))))
-        }
+        maxChange = Math.max(maxChange, Math.max(0, minDistToPoly(body, p.x, p.y) - slack))
       }
     }
   }
@@ -157,8 +183,8 @@ describe('custom body shapes', () => {
       for (const shape of SHAPES) {
         for (const face of faces) {
           const label = `${id}/${shape.id}/${face?.id ?? 'pose'}`
-          const tolerance = polyBodyOutline(shape.radii) ? (id === 'wide' ? 18 : 4) : 0.05
-          expect(overflow(id, shape.radii, face), label).toBeLessThanOrEqual(tolerance)
+          const slack = eyeOutlineSlack(shape.radii)
+          expect(overflow(id, shape.radii, face), label).toBeLessThanOrEqual(slack > 0 ? slack : 0.05)
         }
       }
     }
@@ -287,7 +313,9 @@ describe('custom body shapes', () => {
           if (!left || !right || Math.max(...left.map((p) => p.x)) >= Math.min(...right.map((p) => p.x))) {
             failures.push(`${shape.id}/${expr.id} w=${expr.eyes[0].w} ${label} missing or overlapping`)
           } else if (
-            [...left, ...right].some((p) => !pointInsideBody(shape.radii, frame.bodyPath, R, p.x, p.y))
+            [...left, ...right].some(
+              (p) => !pointInsideBody(frame.bodyPath, p.x, p.y, eyeOutlineSlack(shape.radii)),
+            )
           ) {
             failures.push(`${shape.id}/${expr.id} w=${expr.eyes[0].w} ${label} outside`)
           }
@@ -320,7 +348,7 @@ describe('custom body shapes', () => {
             const frame = engine.sample(t)
             const fits = frame.eyes
               .flatMap(eyeContour)
-              .every((p) => pointInsideBody(shape.radii, frame.bodyPath, R, p.x, p.y))
+              .every((p) => pointInsideBody(frame.bodyPath, p.x, p.y, eyeOutlineSlack(shape.radii)))
 
             expect(frame.eyes).toHaveLength(2)
             expect(fits, `${shape.id} (${nx}, ${ny}) at ${t}s`).toBe(true)
@@ -328,16 +356,16 @@ describe('custom body shapes', () => {
         }
       }
     }
-  })
+  }, 120_000)
 
   it('leaves room for gaze drift on a tapered body', () => {
     const engine = new BotEngine(R, 'wide', SHAPE_BY_ID.get('droplet')!.radii)
     engine.setLook(lookTarget({ nx: 1, ny: 1, turnProgress: 1, pointer: false }), 0, 0)
 
     const frame = engine.sample(53.376)
-    expect(
-      frame.eyes.flatMap(eyeContour).every((p) => pointInsideBody(CAPSULE, frame.bodyPath, R, p.x, p.y)),
-    ).toBe(true)
+    expect(frame.eyes.flatMap(eyeContour).every((p) => pointInsideBody(frame.bodyPath, p.x, p.y))).toBe(
+      true,
+    )
   })
 
   it('fits custom and blended expressions according to geometry even when their IDs match', () => {

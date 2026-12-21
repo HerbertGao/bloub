@@ -1,7 +1,7 @@
 import type { Look } from './engine.js'
 import type { BotExpression } from './expressions.js'
 import { eyePoses } from './face.js'
-import { radiusAtAngle } from './contour.js'
+import { radiusAtAngle, toPoints } from './contour.js'
 import type { Point } from './contour.js'
 import { PITCH, PITCH_MAX, TURN, YAW_MAX } from './gaze.js'
 import { clamp, lerp, TAU } from './math.js'
@@ -17,6 +17,20 @@ const PITCH_DRIFT = 4.2 + 1.3
 // Fade the far eye out before its projected capsule becomes edge-on.
 function eyeVisibility(depth: number) {
   return clamp((depth - 0.02) / 0.1)
+}
+
+function sharpEyeScale(face: FaceGeometry, radii: readonly number[]): number {
+  if (sharpPaddingByProfile(radii, false) <= 0) {
+    return 1
+  }
+
+  const tall = Math.max(face.eyes[0]!.h, face.eyes[1]!.h)
+
+  if (tall <= 0.55) {
+    return 1
+  }
+
+  return clamp(0.365 / tall, 0.79, 0.92)
 }
 
 // Project the eye centers and local axes together for fitting and rendering.
@@ -36,13 +50,12 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
     e.c = -a * sp + c * cp
     e.d = -b * sp + d * cp
 
-    // Smooth the eye trajectory over sharp corners without changing the body outline.
     const angle = Math.atan2(e.y, e.x) - sil.rot
-    const fit =
-      (radiusAtAngle(sil.radii, angle - step) +
-        2 * radiusAtAngle(sil.radii, angle) +
-        radiusAtAngle(sil.radii, angle + step)) /
-      4
+    const at = radiusAtAngle(sil.radii, angle)
+    const smooth =
+      (radiusAtAngle(sil.radii, angle - step) + 2 * at + radiusAtAngle(sil.radii, angle + step)) / 4
+    const sharp = sharpPaddingByProfile(sil.radii, false) > 0
+    const fit = sharp ? Math.min(at, smooth) : smooth
     e.x *= fit
     e.y *= fit
 
@@ -59,6 +72,15 @@ function projectEyes(face: FaceGeometry, sil: Pose['sil'], scale: number) {
   left.x -= halfGap
   right.x += halfGap
 
+  const anchor = sharpEyeScale(face, sil.radii)
+
+  if (anchor !== 1) {
+    left.x *= anchor
+    left.y *= anchor
+    right.x *= anchor
+    right.y *= anchor
+  }
+
   return poses
 }
 
@@ -67,7 +89,7 @@ const PADDING = 0.035
 const WIDE_PADDING = 0.12
 const ARC_STEPS = 16
 
-function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil'], shift: Point) {
+function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil'], shift: Point, eyeScale = 1) {
   const poses = projectEyes(face, sil, 1)
 
   for (const [i, e] of poses.entries()) {
@@ -75,7 +97,10 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil'], shift: P
       continue
     }
 
-    const { w, h } = face.eyes[i]!
+    const cfg = face.eyes[i]!
+    const sharpScale = sharpEyeScale(face, sil.radii) * eyeScale
+    const w = cfg.w * sharpScale
+    const h = cfg.h * sharpScale
     const r = Math.min(w, h) / 2
     const dx = w / 2 - r
     const dy = h / 2 - r
@@ -124,6 +149,91 @@ function solveOffsets(radii: readonly number[], points: Point[], padding: number
   return { x, y }
 }
 
+const polyScratch: Point[] = []
+
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const dx = bx - ax
+  const dy = by - ay
+  const len2 = dx * dx + dy * dy
+
+  if (len2 === 0) {
+    return Math.hypot(px - ax, py - ay)
+  }
+
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1)
+  const x = ax + t * dx
+  const y = ay + t * dy
+
+  return Math.hypot(px - x, py - y)
+}
+
+function pointInPoly(poly: readonly Point[], x: number, y: number) {
+  let on = false
+
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!
+    const b = poly[j]!
+
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+      on = !on
+    }
+  }
+
+  return on
+}
+
+function minDistToPoly(poly: readonly Point[], x: number, y: number) {
+  let min = Infinity
+
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!
+    const b = poly[j]!
+    min = Math.min(min, distToSegment(x, y, a.x, a.y, b.x, b.y))
+  }
+
+  return min
+}
+
+function refinePolyInset(poly: readonly Point[], points: Point[], padding: number, start: Point): Point {
+  let x = start.x
+  let y = start.y
+
+  for (let iter = 0; iter < 36; iter++) {
+    let sx = 0
+    let sy = 0
+    let n = 0
+
+    for (const point of points) {
+      const px = point.x + x
+      const py = point.y + y
+      const d = Math.hypot(px, py)
+
+      if (d < 1e-6) {
+        continue
+      }
+
+      const inside = pointInPoly(poly, px, py)
+      const edge = minDistToPoly(poly, px, py)
+      const deficit = inside ? Math.max(0, padding - edge) : edge + padding
+
+      if (deficit > 1e-4) {
+        sx -= (px / d) * deficit
+        sy -= (py / d) * deficit
+        n++
+      }
+    }
+
+    if (n === 0) {
+      break
+    }
+
+    x += sx / n
+    y += sy / n
+  }
+
+  return { x, y }
+}
+
 const ZERO_OFFSET = { x: 0, y: 0 }
 
 interface EyeFitTuning {
@@ -157,6 +267,7 @@ function extraPadding(radii: readonly number[], wide: boolean): number {
 }
 
 const offsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
+const pointedOffsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Map<string, Point>>>()
 const presets = new Map(
   [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
 )
@@ -186,19 +297,38 @@ function computeOffset(
   const dx = direction ? YAW_MAX : YAW_DRIFT
   const dy = direction ? PITCH_MAX : PITCH_DRIFT
 
-  for (const yaw of [center - dx, center, center + dx]) {
-    for (const pitch of [height - dy, height, height + dy]) {
-      const shift = wideCorner ? wideOffset(ZERO_OFFSET, direction, yaw, pitch) : ZERO_OFFSET
-      sampleEyes(points, { ...face, gaze: { yaw, pitch, roll } }, sil, shift)
+  const sharp = sharpPaddingByProfile(radii, false) > 0
+  const rolls = sharp ? [roll - 3, roll, roll + 3] : [roll]
+
+  for (const gazeRoll of rolls) {
+    for (const yaw of [center - dx, center, center + dx]) {
+      for (const pitch of [height - dy, height, height + dy]) {
+        const shift = wideCorner ? wideOffset(ZERO_OFFSET, direction, yaw, pitch) : ZERO_OFFSET
+        sampleEyes(points, { ...face, gaze: { yaw, pitch, roll: gazeRoll } }, sil, shift)
+      }
     }
   }
 
-  void shapeWide
-  const sharp = sharpPaddingByProfile(radii, false) > 0
-  const wideTier = wideCorner || (sharp && direction !== 0)
+  const wideTier = wideCorner || (sharp && (direction !== 0 || shapeWide))
   const pad = (wideCorner ? WIDE_PADDING : PADDING) + extraPadding(radii, wideTier)
+  const radial = solveOffsets(radii, points, pad, sharp ? 12 : 8)
 
-  return solveOffsets(radii, points, pad)
+  if (!sharp) {
+    return radial
+  }
+
+  const poly = toPoints(sil, 1, polyScratch)
+
+  let polyInset = wideCorner ? 0.1 : shapeWide ? 0.05 : 0.04
+
+  if (shapeWide && sharpPaddingByProfile(radii, true) >= 0.32) {
+    polyInset += 0.035
+  }
+
+  const target = pad + polyInset
+  let offset = refinePolyInset(poly, points, target, radial)
+
+  return refinePolyInset(poly, points, target, offset)
 }
 
 function blendPoint(a: Point, b: Point, t: number): Point {
@@ -228,16 +358,64 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
     byFace.set(face, cache)
   }
 
+  const shapeWide = state === 'wide'
+  const sharp = sharpPaddingByProfile(radii, false) > 0
+
   const fit = (direction: Direction) => {
     const corner = state === 'wide' && direction !== 0
-    const shapeWide = state === 'wide'
     const offset = (cache[direction] ??= computeOffset(face, radii, pose, direction, corner, shapeWide))
 
-    return corner ? wideOffset(offset, direction, look.yaw, look.pitch) : offset
+    return corner && !sharp ? wideOffset(offset, direction, look.yaw, look.pitch) : offset
+  }
+
+  const pointed = () => {
+    let byFace = pointedOffsets.get(radii)
+
+    if (!byFace) {
+      byFace = new WeakMap()
+      pointedOffsets.set(radii, byFace)
+    }
+
+    let cache = byFace.get(face)
+
+    if (!cache) {
+      cache = new Map()
+      byFace.set(face, cache)
+    }
+
+    const key = `${Math.round(look.yaw * 4)}|${Math.round(look.pitch * 4)}|${shapeWide ? 1 : 0}`
+    let hit = cache.get(key)
+
+    if (!hit) {
+      hit = computeOffset(
+        {
+          ...face,
+          gaze: {
+            yaw: look.yaw,
+            pitch: look.pitch,
+            roll: face.gaze.roll,
+          },
+        },
+        radii,
+        pose,
+        0,
+        false,
+        shapeWide,
+      )
+      cache.set(key, hit)
+    }
+
+    return hit
   }
 
   if (look.mix === 0) {
     return fit(0)
+  }
+
+  if (sharp) {
+    const target = pointed()
+
+    return look.mix === 1 ? target : blendPoint(fit(0), target, look.mix)
   }
 
   // Pointer targets face left, while a plush thinking pose looks right.
@@ -247,4 +425,11 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
   return look.mix === 1 ? target : blendPoint(fit(0), target, look.mix)
 }
 
-export { eyeOffset, eyeVisibility, projectEyes, registerEyeFitPadding, setSharpEyePaddingLookup }
+export {
+  eyeOffset,
+  eyeVisibility,
+  projectEyes,
+  registerEyeFitPadding,
+  setSharpEyePaddingLookup,
+  sharpEyeScale,
+}

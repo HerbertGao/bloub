@@ -187,9 +187,25 @@ function polyBodyOutline(radii: readonly number[]): boolean {
   return key === SPARKLE_PROFILE || key === STAR_PROFILE
 }
 
+/** Keep polyline tracing during shape morphs that involve sparkle or star endpoints. */
+function shouldPolyBodyOutline(
+  radii: readonly number[],
+  morph?: { from: readonly number[]; to: readonly number[]; active: boolean },
+): boolean {
+  if (polyBodyOutline(radii)) {
+    return true
+  }
+
+  if (morph?.active) {
+    return polyBodyOutline(morph.from) || polyBodyOutline(morph.to)
+  }
+
+  return false
+}
+
 const SHARP_EYE_PADDING = {
-  [SPARKLE_PROFILE]: { normal: 0.06, wide: 0.22 },
-  [STAR_PROFILE]: { normal: 0.08, wide: 0.26 },
+  [SPARKLE_PROFILE]: { normal: 0.09, wide: 0.28 },
+  [STAR_PROFILE]: { normal: 0.11, wide: 0.32 },
 } as const
 
 function sharpEyePadding(radii: readonly number[], wide: boolean): number {
@@ -202,8 +218,8 @@ function sharpEyePadding(radii: readonly number[], wide: boolean): number {
   return wide ? tuning.wide : tuning.normal
 }
 
-registerEyeFitPadding(sparkleRadii, 0.06, 0.22)
-registerEyeFitPadding(starRadii, 0.08, 0.26)
+registerEyeFitPadding(sparkleRadii, 0.09, 0.28)
+registerEyeFitPadding(starRadii, 0.11, 0.32)
 setSharpEyePaddingLookup(sharpEyePadding)
 
 /** Built-in resting shapes with matching sample positions for smooth transitions. */
@@ -322,5 +338,15 @@ function inkColor(value: string = DEFAULT_COLOR): string {
   )
 }
 
-export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, inkColor, polyBodyOutline }
+export {
+  SHAPES,
+  SHAPE_BY_ID,
+  DEFAULT_SHAPE,
+  COLORS,
+  COLOR_BY_ID,
+  DEFAULT_COLOR,
+  inkColor,
+  polyBodyOutline,
+  shouldPolyBodyOutline,
+}
 export type { ShapeId, BotShape, ColorId, BotColor }

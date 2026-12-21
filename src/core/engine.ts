@@ -2,12 +2,12 @@ import { arcRender } from './decor.js'
 import type { ArcRender, DotRender } from './decor.js'
 import { DEFAULT_EXPRESSION, EXPRESSION_BY_ID, blendExpression, blendFace } from './expressions.js'
 import type { BotExpression } from './expressions.js'
-import { eyeOffset, eyeVisibility, projectEyes } from './eyeFit.js'
+import { eyeOffset, eyeVisibility, projectEyes, sharpEyeScale } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
 import { blend, capsulePath, closedPath, polyPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
-import { DEFAULT_SHAPE, SHAPE_BY_ID, polyBodyOutline } from './shapes.js'
+import { DEFAULT_SHAPE, SHAPE_BY_ID, shouldPolyBodyOutline } from './shapes.js'
 import { rotationAt, STATE_BY_ID } from './states.js'
 import type { Pose, StateDef, StateId } from './states.js'
 
@@ -538,7 +538,14 @@ class BotEngine {
 
       const pts = toPoints(silhouette, R, this.pts)
 
-      contour = polyBodyOutline(pose.sil.radii) ? polyPath(pts) : closedPath(pts)
+      const shapeMorphing = now - this.shape.at < BotEngine.SHAPE_MORPH
+      const usePoly = shouldPolyBodyOutline(pose.sil.radii, {
+        from: this.shape.from,
+        to: this.shape.to,
+        active: shapeMorphing,
+      })
+
+      contour = usePoly ? polyPath(pts) : closedPath(pts)
 
       return contour
     }
@@ -561,6 +568,9 @@ class BotEngine {
         }
 
         const cfg = pose.eyes[i]
+        const eyeScale = sharpEyeScale({ gaze, eyes: pose.eyes, split: pose.split }, pose.sil.radii)
+        const ew = cfg.w * eyeScale
+        const eh = cfg.h * eyeScale
         const k = blinkScale(Math.min(lid, cfg.open))
 
         const x = e.x + (offX + offset.x) * R
@@ -571,9 +581,9 @@ class BotEngine {
         eyes.push({
           side: i,
           coefficients: [e.a, b, e.c, d, x, y],
-          d: capsulePath(cfg.w * R, cfg.h * R),
-          w: cfg.w * R,
-          h: cfg.h * R,
+          d: capsulePath(ew * R, eh * R),
+          w: ew * R,
+          h: eh * R,
           matrix: `matrix(${r4(e.a)},${r4(b)},${r4(e.c)},${r4(d)},${r2(x)},${r2(y)})`,
           open: k,
           rest: blinkScale(cfg.open),
