@@ -84,6 +84,44 @@ describe('animation continuity', () => {
     expect(engine.sample(2)).toEqual(new BotEngine().sample(2))
   })
 
+  it('eases sharp eye scale when leaving or entering wide on sparkle and star', () => {
+    const shapes = ['sparkle', 'star'] as const
+    const t = 5
+
+    function eyeSize(frame: ReturnType<BotEngine['sample']>) {
+      const eye = frame.eyes[0]
+
+      return eye ? Math.max(eye.w, eye.h) : 0
+    }
+
+    function maxStep(engine: BotEngine, from: number, to: number) {
+      let last = eyeSize(engine.sample(from))
+      let peak = 0
+
+      for (let ms = 1; ms <= (to - from) * 1000; ms++) {
+        const size = eyeSize(engine.sample(from + ms / 1000))
+        peak = Math.max(peak, Math.abs(size - last))
+        last = size
+      }
+
+      return peak
+    }
+
+    for (const id of shapes) {
+      const radii = SHAPE_BY_ID.get(id)!.radii
+
+      const leavingWide = new BotEngine(100, 'wide', radii)
+      leavingWide.setState('wide', 0)
+      leavingWide.setState('alert', t)
+      expect(maxStep(leavingWide, t, t + 0.05)).toBeLessThan(3)
+
+      const enteringWide = new BotEngine(100, 'hexagon', radii)
+      enteringWide.setState('hexagon', 0)
+      enteringWide.setState('wide', t)
+      expect(maxStep(enteringWide, t, t + 0.6)).toBeLessThan(3)
+    }
+  })
+
   it('keeps the same rotation branch on both sides of a half turn', () => {
     const entering = new BotEngine(100, 'play')
     entering.setState('orbit', 0)

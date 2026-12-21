@@ -624,9 +624,13 @@ class BotEngine {
             morphShape,
             shapeMorph,
           )
-          const stateSharp = lerp(fromSharp, toSharp, stateT)
+          let stateSharp = lerp(fromSharp, toSharp, stateT)
 
-          sharpBlend = Math.min(sharpBlend, stateSharp)
+          if (shapeMorphing) {
+            stateSharp *= sharpSilhouetteBlend(morphShape, shapeMorph)
+          }
+
+          sharpBlend = stateSharp
         }
       }
     }
