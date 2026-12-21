@@ -7,6 +7,7 @@ import {
   unionOfCirclesProfile,
 } from './contour.js'
 import { registerEyeFitPadding, setSharpEyePaddingLookup } from './eyeFit.js'
+import { lerp } from './math.js'
 import {
   CLOVER_RADII,
   FLOWER_RADII,
@@ -190,14 +191,31 @@ function polyBodyOutline(radii: readonly number[]): boolean {
 /** Keep polyline tracing during shape morphs that involve sparkle or star endpoints. */
 function shouldPolyBodyOutline(
   radii: readonly number[],
-  morph?: { from: readonly number[]; to: readonly number[]; active: boolean },
+  morph?: {
+    from: readonly number[]
+    to: readonly number[]
+    active: boolean
+    sources?: ReadonlyMap<readonly number[], number>
+  },
 ): boolean {
   if (polyBodyOutline(radii)) {
     return true
   }
 
   if (morph?.active) {
-    return polyBodyOutline(morph.from) || polyBodyOutline(morph.to)
+    if (polyBodyOutline(morph.to)) {
+      return true
+    }
+
+    if (morph.sources) {
+      for (const [source] of morph.sources) {
+        if (polyBodyOutline(source)) {
+          return true
+        }
+      }
+    }
+
+    return polyBodyOutline(morph.from)
   }
 
   return false
@@ -209,7 +227,13 @@ function shouldPolyBodyOutline(
  */
 function sharpSilhouetteBlend(
   radii: readonly number[],
-  morph?: { from: readonly number[]; to: readonly number[]; active: boolean; t?: number },
+  morph?: {
+    from: readonly number[]
+    to: readonly number[]
+    active: boolean
+    t?: number
+    sources?: ReadonlyMap<readonly number[], number>
+  },
 ): number {
   if (polyBodyOutline(radii)) {
     return 1
@@ -219,20 +243,32 @@ function sharpSilhouetteBlend(
     return 0
   }
 
-  const fromSharp = polyBodyOutline(morph.from)
-  const toSharp = polyBodyOutline(morph.to)
+  const t = morph.t ?? 1
+  const toSharp = polyBodyOutline(morph.to) ? 1 : 0
 
-  if (!fromSharp && !toSharp) {
+  if (morph.sources && morph.sources.size > 0) {
+    let sharp = 0
+
+    for (const [source, weight] of morph.sources) {
+      if (polyBodyOutline(source)) {
+        sharp += weight
+      }
+    }
+
+    return lerp(sharp, toSharp, t)
+  }
+
+  const fromSharp = polyBodyOutline(morph.from)
+
+  if (!fromSharp && toSharp === 0) {
     return 0
   }
 
-  const t = morph.t ?? 1
-
-  if (fromSharp && toSharp) {
+  if (fromSharp && toSharp === 1) {
     return 1
   }
 
-  if (toSharp) {
+  if (toSharp === 1) {
     return t
   }
 

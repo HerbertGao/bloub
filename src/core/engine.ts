@@ -7,7 +7,13 @@ import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
 import { blend, capsulePath, closedPath, polyPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
-import { DEFAULT_SHAPE, SHAPE_BY_ID, sharpSilhouetteBlend, shouldPolyBodyOutline } from './shapes.js'
+import {
+  DEFAULT_SHAPE,
+  SHAPE_BY_ID,
+  polyBodyOutline,
+  sharpSilhouetteBlend,
+  shouldPolyBodyOutline,
+} from './shapes.js'
 import { rotationAt, STATE_BY_ID } from './states.js'
 import type { Pose, StateDef, StateId } from './states.js'
 
@@ -544,8 +550,36 @@ class BotEngine {
       to: this.shape.to,
       active: shapeMorphing,
       t: shapeMorphing ? progress(now, this.shape.at) : 1,
+      sources: this.shape.sources,
     }
-    const sharpBlend = sharpSilhouetteBlend(pose.sil.radii, shapeMorph)
+    let sharpBlend = sharpSilhouetteBlend(pose.sil.radii, shapeMorph)
+
+    const stateDef = STATE_BY_ID.get(this.cur)!
+    const stateSince = now - this.tCur
+
+    if (stateSince < stateDef.morph) {
+      const morphShape = this.shapeAtTime(now)
+      const morphExpr = this.exprAtTime(now)
+      const origin = this.origin(now, morphShape, morphExpr)
+
+      if (origin) {
+        const stateT = easings.easeOutQuint(clamp(stateSince / stateDef.morph))
+        const endPose = this.posed(
+          stateDef,
+          Math.max(0, now - this.tCur + this.posePhase),
+          morphShape,
+          morphExpr,
+        )
+        const fromSharp = Math.max(
+          sharpSilhouetteBlend(origin.sil.radii, shapeMorph),
+          polyBodyOutline(origin.sil.radii) ? 1 : 0,
+        )
+        const toSharp = polyBodyOutline(endPose.sil.radii) ? 1 : 0
+        const stateSharp = lerp(fromSharp, toSharp, stateT)
+
+        sharpBlend = Math.min(sharpBlend, stateSharp)
+      }
+    }
 
     const tracePath = () => {
       if (contour) {
