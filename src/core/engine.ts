@@ -5,9 +5,9 @@ import type { BotExpression } from './expressions.js'
 import { eyeOffset, eyeVisibility, projectEyes } from './eyeFit.js'
 import { blinkScale, liveliness } from './face.js'
 import { TAU, clamp, easings, lerp, r2, r4 } from './math.js'
-import { blend, capsulePath, closedPath, radiusAtAngle, toPoints } from './contour.js'
+import { blend, capsulePath, closedPath, polyPath, radiusAtAngle, toPoints } from './contour.js'
 import type { Point, Silhouette } from './contour.js'
-import { DEFAULT_SHAPE, SHAPE_BY_ID } from './shapes.js'
+import { DEFAULT_SHAPE, SHAPE_BY_ID, polyBodyOutline } from './shapes.js'
 import { rotationAt, STATE_BY_ID } from './states.js'
 import type { Pose, StateDef, StateId } from './states.js'
 
@@ -531,7 +531,17 @@ class BotEngine {
     const silhouette: Silhouette = { ...sil, radii: sil.radii.slice() }
     let contour: string | undefined
 
-    const tracePath = () => (contour ??= closedPath(toPoints(silhouette, R, this.pts)))
+    const tracePath = () => {
+      if (contour) {
+        return contour
+      }
+
+      const pts = toPoints(silhouette, R, this.pts)
+
+      contour = polyBodyOutline(pose.sil.radii) ? polyPath(pts) : closedPath(pts)
+
+      return contour
+    }
 
     function bodyRadius(x: number, y: number) {
       return radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - pose.sil.rot)

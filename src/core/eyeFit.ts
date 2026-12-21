@@ -95,11 +95,11 @@ function sampleEyes(out: Point[], face: FaceGeometry, sil: Pose['sil'], shift: P
 
 // Push the whole face in from each protruding point, across all sampled directions.
 // Compute once per shape and face so the correction stays fixed during gaze drift.
-function solveOffsets(radii: readonly number[], points: Point[], padding: number): Point {
+function solveOffsets(radii: readonly number[], points: Point[], padding: number, iterations = 8): Point {
   let x = 0
   let y = 0
 
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < iterations; i++) {
     let moved = false
 
     for (const point of points) {
@@ -126,6 +126,36 @@ function solveOffsets(radii: readonly number[], points: Point[], padding: number
 
 const ZERO_OFFSET = { x: 0, y: 0 }
 
+interface EyeFitTuning {
+  normal: number
+  wide: number
+}
+
+/** Additional solve padding for sharp radial profiles; registered from `shapes.ts`, not body radii. */
+const eyeFitExtra = new WeakMap<readonly number[], EyeFitTuning>()
+
+let sharpPaddingByProfile: (radii: readonly number[], wide: boolean) => number = () => 0
+
+/** Content-based padding for official sparkle/star when radii arrays are not shared by reference. */
+function setSharpEyePaddingLookup(lookup: (radii: readonly number[], wide: boolean) => number): void {
+  sharpPaddingByProfile = lookup
+}
+
+/** Register extra eye inset for a resting shape’s radii array (identity must match engine use). */
+function registerEyeFitPadding(radii: readonly number[], normal: number, wide: number = normal): void {
+  eyeFitExtra.set(radii, { normal, wide })
+}
+
+function extraPadding(radii: readonly number[], wide: boolean): number {
+  const extra = eyeFitExtra.get(radii)
+
+  if (extra) {
+    return wide ? extra.wide : extra.normal
+  }
+
+  return sharpPaddingByProfile(radii, wide)
+}
+
 const offsets = new WeakMap<readonly number[], WeakMap<FaceGeometry, Partial<Record<Direction, Point>>>>()
 const presets = new Map(
   [...STATE_BY_ID].filter(([, def]) => def.baseBody).map(([id, def]) => [id, def.pose(0)]),
@@ -145,7 +175,8 @@ function computeOffset(
   radii: readonly number[],
   pose: Pose,
   direction: Direction,
-  wide: boolean,
+  wideCorner: boolean,
+  shapeWide: boolean,
 ): Point {
   const points: Point[] = []
   const sil = { ...pose.sil, radii }
@@ -157,12 +188,17 @@ function computeOffset(
 
   for (const yaw of [center - dx, center, center + dx]) {
     for (const pitch of [height - dy, height, height + dy]) {
-      const shift = wide ? wideOffset(ZERO_OFFSET, direction, yaw, pitch) : ZERO_OFFSET
+      const shift = wideCorner ? wideOffset(ZERO_OFFSET, direction, yaw, pitch) : ZERO_OFFSET
       sampleEyes(points, { ...face, gaze: { yaw, pitch, roll } }, sil, shift)
     }
   }
 
-  return solveOffsets(radii, points, wide ? WIDE_PADDING : PADDING)
+  void shapeWide
+  const sharp = sharpPaddingByProfile(radii, false) > 0
+  const wideTier = wideCorner || (sharp && direction !== 0)
+  const pad = (wideCorner ? WIDE_PADDING : PADDING) + extraPadding(radii, wideTier)
+
+  return solveOffsets(radii, points, pad)
 }
 
 function blendPoint(a: Point, b: Point, t: number): Point {
@@ -193,10 +229,11 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
   }
 
   const fit = (direction: Direction) => {
-    const wide = state === 'wide' && direction !== 0
-    const offset = (cache[direction] ??= computeOffset(face, radii, pose, direction, wide))
+    const corner = state === 'wide' && direction !== 0
+    const shapeWide = state === 'wide'
+    const offset = (cache[direction] ??= computeOffset(face, radii, pose, direction, corner, shapeWide))
 
-    return wide ? wideOffset(offset, direction, look.yaw, look.pitch) : offset
+    return corner ? wideOffset(offset, direction, look.yaw, look.pitch) : offset
   }
 
   if (look.mix === 0) {
@@ -210,4 +247,4 @@ function eyeOffset(radii: readonly number[], state: StateId, expr: BotExpression
   return look.mix === 1 ? target : blendPoint(fit(0), target, look.mix)
 }
 
-export { eyeOffset, eyeVisibility, projectEyes }
+export { eyeOffset, eyeVisibility, projectEyes, registerEyeFitPadding, setSharpEyePaddingLookup }

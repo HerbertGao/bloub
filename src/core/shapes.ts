@@ -6,6 +6,7 @@ import {
   superellipseProfile,
   unionOfCirclesProfile,
 } from './contour.js'
+import { registerEyeFitPadding, setSharpEyePaddingLookup } from './eyeFit.js'
 import {
   CLOVER_RADII,
   FLOWER_RADII,
@@ -165,10 +166,45 @@ function insetOfficial(radii: readonly number[], peak = 1.02, scale = 1): number
   return normalize([...radii], peak).map((r) => r * scale)
 }
 
-// Radial stars cannot represent concave bays between points; lift shallow angles so eyes keep clearance.
-function liftRadialValleys(radii: readonly number[], floor = 0.58): number[] {
-  return radii.map((r) => Math.max(r, floor))
+const sparkleRadii = insetOfficial(SPARKLE_RADII)
+const starRadii = insetOfficial(STAR_RADII)
+
+function radialProfileKey(radii: readonly number[]): string {
+  if (radii.length !== SPARKLE_RADII.length) {
+    return ''
+  }
+
+  return [0, 8, 16, 24, 32, 40, 48, 56].map((i) => radii[i]!.toFixed(5)).join('|')
 }
+
+const SPARKLE_PROFILE = radialProfileKey(sparkleRadii)
+const STAR_PROFILE = radialProfileKey(starRadii)
+
+/** Whether the body should trace sample points directly instead of a smoothing spline. */
+function polyBodyOutline(radii: readonly number[]): boolean {
+  const key = radialProfileKey(radii)
+
+  return key === SPARKLE_PROFILE || key === STAR_PROFILE
+}
+
+const SHARP_EYE_PADDING = {
+  [SPARKLE_PROFILE]: { normal: 0.06, wide: 0.22 },
+  [STAR_PROFILE]: { normal: 0.08, wide: 0.26 },
+} as const
+
+function sharpEyePadding(radii: readonly number[], wide: boolean): number {
+  const tuning = SHARP_EYE_PADDING[radialProfileKey(radii) as keyof typeof SHARP_EYE_PADDING]
+
+  if (!tuning) {
+    return 0
+  }
+
+  return wide ? tuning.wide : tuning.normal
+}
+
+registerEyeFitPadding(sparkleRadii, 0.06, 0.22)
+registerEyeFitPadding(starRadii, 0.08, 0.26)
+setSharpEyePaddingLookup(sharpEyePadding)
 
 /** Built-in resting shapes with matching sample positions for smooth transitions. */
 const SHAPES: readonly BotShape[] = [
@@ -230,7 +266,7 @@ const SHAPES: readonly BotShape[] = [
   },
   {
     id: 'sparkle',
-    radii: insetOfficial(liftRadialValleys(SPARKLE_RADII), 1.02, 0.96),
+    radii: sparkleRadii,
   },
   {
     id: 'clover',
@@ -246,7 +282,7 @@ const SHAPES: readonly BotShape[] = [
   },
   {
     id: 'star',
-    radii: insetOfficial(liftRadialValleys(STAR_RADII, 0.75), 1.02, 0.88),
+    radii: starRadii,
   },
 ]
 
@@ -286,5 +322,5 @@ function inkColor(value: string = DEFAULT_COLOR): string {
   )
 }
 
-export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, inkColor }
+export { SHAPES, SHAPE_BY_ID, DEFAULT_SHAPE, COLORS, COLOR_BY_ID, DEFAULT_COLOR, inkColor, polyBodyOutline }
 export type { ShapeId, BotShape, ColorId, BotColor }
